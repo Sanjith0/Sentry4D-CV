@@ -199,8 +199,8 @@ const TIMELINE_DIM = 0.3;
 const RISE = [WALK_FROM, WALK_FROM + 1.1] as const;
 /** The timeline: the camera's way back out to the whole room, and the room's texture dissolving on the way. */
 const TIMELINE = { cam: [BEAT.stats - 0.2, BEAT.stats + 1.0], wire: [BEAT.stats + 0.1, BEAT.stats + 0.7] } as const;
-/** Free camera: the room is wireframe under the X-ray look. */
-const XRAY = { in: [BEAT.free + 0.95, BEAT.free + 1.5], out: [BEAT.free + 2.6, BEAT.free + 3.2] } as const;
+/** Free camera: the room is wireframe under the X-ray look (its texture comes back as that look goes: FREEZE_LOOKS). */
+const XRAY = { in: [BEAT.free + 0.95, BEAT.free + 1.5], out: [BEAT.free + 3.1, BEAT.free + 3.7] } as const;
 
 export function buildAt(e: number, floorY: number, topY: number): BuildState {
   const y0 = floorY - 0.16;
@@ -314,7 +314,7 @@ export function forecastAt(e: number): { arrow: number; exit: number } {
 export const FREEZE_LOOKS: { name: DemoLookName; at: number }[] = [
   { name: "texture", at: BEAT.free },
   { name: "xray", at: BEAT.free + 1.2 },
-  { name: "footage", at: BEAT.free + 2.8 },
+  { name: "footage", at: BEAT.free + 3.3 },
 ];
 const look = (name: DemoLookName) => FREEZE_LOOKS.find((l) => l.name === name)!.at;
 
