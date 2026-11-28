@@ -50,9 +50,9 @@ import {
  *                   table (from 12.75) run through fast while the shot moves in on CAM 04's line
  *  13.95 FREE CAM   "Any angle. Any moment."  half speed: round him from CAM 04's line of sight to CAM 01's as
  *                   he lifts the chair and turns (3D model, X-ray in the wireframe room, 3D + footage)
- *  18.35 PREDICT    "His next move. Predicted."  he walks off; the camera swings out over the window wall to a
- *                   view that holds him and the door and closes in as he nears it: forecast arrow, the
- *                   predicted route, the exit and the time to it, from the fused track's position and velocity
+ *  18.35 PREDICT    "Subject's next move. Predicted."  he walks off; the camera swings out over the window
+ *                   wall to a view that holds him and the door and closes in as he nears it: forecast arrow,
+ *                   the predicted route, exit and the time to it, from the fused track's position and velocity
  *  21.2  TIMELINE   "The whole incident. In one view."  the room turns to its wireframe and the camera comes
  *                   round beside the track: his body at five earlier moments stands along it, each with its
  *                   time, he himself walks on among them (white, "NOW")
@@ -494,7 +494,7 @@ export const CHAPTERS: Chapter2[] = [
   { at: BEAT.twin, lines: ["The whole room.", "Scanned to scale."], delay: 0.25 },
   { at: BEAT.track, lines: ["Every step.", "Tracked across cameras."] },
   { at: BEAT.free, lines: ["Any angle.", "Any moment."] },
-  { at: BEAT.predict, lines: ["His next move.", "Predicted."] },
+  { at: BEAT.predict, lines: ["Subject\u2019s next move.", "Predicted."] },
   { at: BEAT.stats, lines: ["The whole incident.", "In one view."] },
 ];
 /** The end card's two lines: what goes in, what comes out. */
