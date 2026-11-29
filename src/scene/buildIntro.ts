@@ -38,6 +38,9 @@ export const buildUniforms = {
    * trailing edge (both 0..1 of the picture's width from the left; its lines have their full strength over the
    * first SWEEP_HOLD of the band and fade out from there to the trailing edge), z: strength of its lines (0: no
    * sweep, the wireframe goes by the heights above; above 1 for a large picture: what a line ends up with is capped).
+   * w, 0..1: under those lines the textured surface gives way to the scan's own look (SWEEP_UNDER) by this much
+   * next to the leading edge, and has its texture back by SWEEP_TEXTURED of the band: a mesh first, a picture
+   * after. (0: the texture as it is.)
    */
   uBuildSweep: { value: new THREE.Vector4(0, 0, 0, 0) },
 };
@@ -67,6 +70,17 @@ const SWEEP_PULL = 0.996;
 const SWEEP_FULL = 0.011;
 /** Sweep: the share of the band, from its leading edge, over which the lines keep their full strength. */
 const SWEEP_HOLD = 0.25;
+/**
+ * Sweep: the textured surface under the lines (uBuildSweep.w). It keeps its place in the band up to the first
+ * share and has all of its texture back by the second.
+ */
+const SWEEP_TEXTURED = [0.4, 0.82] as const;
+/**
+ * Sweep: what the surface gives way to there, in the renderer's linear light: a dark blue, plus this much of
+ * the surface's own brightness in blue (so that a wall, a table and a window are still told apart under the lines).
+ */
+const SWEEP_UNDER = { base: [0.004, 0.012, 0.03], lit: [0.05, 0.2, 0.38] } as const;
+const glsl3 = (v: readonly [number, number, number]) => `vec3(${v.map((x) => x.toFixed(4)).join(", ")})`;
 const sweepReady = new WeakSet<THREE.BufferGeometry>();
 
 /**
@@ -257,14 +271,20 @@ function injectVaryings(shader: THREE.WebGLProgramParametersWithUniforms) {
     .replace("#include <project_vertex>", "#include <project_vertex>\nvBuildWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;");
 }
 
-/** Textured surface: hidden above the texture front, with a bright scan line at the front. */
+/**
+ * Textured surface: hidden above the texture front, with a bright scan line at the front. In a sweep
+ * (uBuildSweep.w): the scan's own look instead of its texture in the band behind the sweep's leading edge.
+ */
 export function applyBuildClip(material: THREE.Material) {
   const prev = material.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {
     prev?.call(material, shader, renderer);
     injectVaryings(shader);
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec2 vBuildClip;")
+      .replace("#include <project_vertex>", "#include <project_vertex>\nvBuildClip = gl_Position.xw;");
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", `#include <common>\n${BUILD_PARS}`)
+      .replace("#include <common>", `#include <common>\n${BUILD_PARS}\nuniform vec4 uBuildSweep; varying vec2 vBuildClip;`)
       .replace(
         "#include <clipping_planes_fragment>",
         `#include <clipping_planes_fragment>
@@ -284,10 +304,19 @@ if (uBuildTexY < 1e5) {
   float line2 = exp(-abs(d - 0.32) * 40.0) * 0.6;
   vec3 hot = mix(uBuildGlow, vec3(1.0), exp(-max(d, 0.0) * 25.0));
   gl_FragColor.rgb = mix(gl_FragColor.rgb, hot * 1.8, clamp(band * 0.9 + line2, 0.0, 1.0));
+}
+if (uBuildSweep.w > 0.0) {
+  float bAcross = 0.5 + 0.5 * vBuildClip.x / vBuildClip.y;
+  float bBehind = (uBuildSweep.x - bAcross) / max(uBuildSweep.x - uBuildSweep.y, 1e-4);
+  if (bBehind >= 0.0 && bBehind < 1.0) {
+    float bLight = dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+    vec3 bUnder = ${glsl3(SWEEP_UNDER.base)} + bLight * ${glsl3(SWEEP_UNDER.lit)};
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, bUnder, uBuildSweep.w * (1.0 - smoothstep(${SWEEP_TEXTURED[0].toFixed(3)}, ${SWEEP_TEXTURED[1].toFixed(3)}, bBehind)));
+  }
 }`,
       );
   };
-  chainKey(material, "build-v3");
+  chainKey(material, "build-v4");
   material.needsUpdate = true;
 }
 

@@ -1,7 +1,7 @@
 import type { CameraId } from "../../types/security";
 import * as demo1 from "./demoScript";
 import * as demo2 from "./demo2Script";
-import type { BuildState, DemoCam, DemoContext, LookState, PathState, WallState } from "./demoScript";
+import type { BuildState, Crop, DemoCam, DemoContext, LookState, PathState, WallState } from "./demoScript";
 import { useDemoStore, type DemoVariant } from "./useDemoStore";
 
 /** What the director, the wall and the path need of a walkthrough: all pure functions of the demo clock. */
@@ -45,6 +45,14 @@ export interface DemoScript {
   tagLiftAt: (e: number) => number;
   /** The cameras' labels in the scene: 0..1 shown; plain: their name only. Left out: as the viewer draws them. */
   cameraTagsAt?: (e: number) => { show: number; plain: boolean };
+  /** 0..1: the viewer's own dashed lines from the cameras that see the subject to him. Left out: as the viewer draws them. */
+  sightLinesAt?: (e: number) => number;
+  /**
+   * The push into the recording on screen: the part of it that is drawn, in the rectangle it fills (whose width
+   * over height is `rect`). The script's camera shows the same part of its own view (DemoCam.crop), so the 3D
+   * view under the recording stays in register with it. Left out, or null: the whole picture.
+   */
+  cropAt?: (e: number, rect: number) => Crop | null;
   lookStateAt: (e: number) => LookState;
   wallAt: (e: number) => WallState;
   cameraAt: (e: number, ctx: DemoContext) => DemoCam;

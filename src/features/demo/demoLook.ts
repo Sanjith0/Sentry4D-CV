@@ -38,6 +38,8 @@ export const demoLook = {
   cameraTags: 1,
   /** The cameras' labels give their name only, not what they see of the subject. */
   plainCameraTags: false,
+  /** 0..1: the scene's own dashed sight lines from the observing cameras to the subject (1 = as the viewer draws them). */
+  sightLines: 1,
   /** The recordings are not on screen: leave the <video> elements alone instead of seeking them. */
   holdVideos: false,
   /**

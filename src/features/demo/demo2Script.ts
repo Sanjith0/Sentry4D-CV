@@ -1,3 +1,4 @@
+import { CCTV_ASPECT } from "../../config/cctv";
 import type { CameraId, Vec3 } from "../../types/security";
 import {
   CAMERA_ORDER,
@@ -5,6 +6,7 @@ import {
   easeInOut,
   easeOut,
   fit,
+  footageBand,
   lerp,
   lerp3,
   pchip,
@@ -16,6 +18,7 @@ import {
   unwrap,
   viewAxes,
   type BuildState,
+  type Crop,
   type DemoCam,
   type DemoContext,
   type DemoLookName,
@@ -36,8 +39,10 @@ import {
  *                   feed, and behind its line the wall is some three seconds further on, past where he stands
  *                   still (LEAD_IN)
  *   2.1  LOCK       "One person. Found in every camera."  his SAM 2.1 cut-out lights up in every feed
- *   3.4  REVEAL     "The same moment. Rebuilt in 3D."  push into CAM 01; a wipe crosses the picture: recording
- *                   on one side, 3D view on the other, the room's wireframe trailing its line
+ *   3.4  REVEAL     "The same moment. Rebuilt in 3D."  push into CAM 01 and on into its picture, until he is
+ *                   large in it (PUSH); a wipe crosses the picture: recording on one side, 3D view on the
+ *                   other, both showing the same part of that camera's view. Behind the wipe's line the room
+ *                   is its wireframe on dark before it has its texture; he keeps his own look
  *   5.7  TWIN       "The whole room. Scanned to scale."  the viewport rises out of CAM 01 to the whole room
  *                   seen from outside (only the room: what the scan caught beyond its walls is left out) while
  *                   it melts to its LiDAR wireframe; he fades out, time rewinds, the four cameras' coverage
@@ -92,8 +97,36 @@ const WIPE = [BEAT.reveal + 0.5, BEAT.reveal + 2.1] as const;
  */
 const WIRE_BAND = 0.4;
 const WIRE_STRENGTH = 0.36;
+/**
+ * Under those lines the room is a mesh before it is a picture: next to the line this much of its texture gives
+ * way to the scan's own look (dark, a little of its light left in blue), and it has its texture back further
+ * down the band (BuildState.sweep). He and the chair he carries are no part of the room: they keep their look.
+ */
+const WIRE_UNDER = 0.96;
 /** As the line comes to rest at the right edge the band closes up on it; its lines are out by the twin beat. */
 const WIRE_OUT = [WIPE[1] - 0.25, BEAT.twin - 0.04] as const;
+/**
+ * The push does not stop at CAM 01's whole picture. It goes on into it, closer in on him (`in`: that much
+ * larger, over `fast`), and creeps on while the wipe crosses (`creep` more, over `slow`): he is the subject,
+ * and a picture that keeps moving reads as a view, a still one as a photograph. Both sides of the wipe's line
+ * move as one: the recording is drawn from a smaller part of its picture and the viewport renders the same
+ * part of its own view (cropAt). `point`: the place in the recording (shares of its picture) that the push
+ * goes for, his middle as the wipe ends; `lands`: where on screen that place ends up, to the right of the
+ * caption and clear of it. In a 16:9 window that is the picture's lower 64%, from 15% to 79% of its width.
+ * What it leaves out, besides the shelves on the left: most of the ceiling and the pillar CAM 01 hangs
+ * beside. Of those two the scan has the least (torn, from that close), and the 3D view has the pillar some 7%
+ * of the picture's width to the right of where the recording has it; a strip of it stays at the recording's
+ * right edge. `out`: seconds over which the fly-out gives the whole view back.
+ */
+const PUSH = {
+  in: 0.48,
+  creep: 0.08,
+  fast: [BEAT.reveal + 0.1, BEAT.reveal + 0.8],
+  slow: [BEAT.reveal + 0.5, BEAT.twin],
+  point: [0.665, 0.775],
+  lands: [0.8, 0.64],
+  out: 0.45,
+} as const;
 /** From the twin beat he walks on in slow motion until he has faded out; then time rewinds. */
 const TWIN_TIME = DEMO_START_TIME + (BEAT.twin - BEAT.wall);
 const TWIN_RATE = 0.5;
@@ -293,6 +326,13 @@ export const tagLiftAt = (_e: number) => 0;
  */
 export const cameraTagsAt = (e: number) => ({ show: smooth(span(e, BEAT.twin + 0.9, BEAT.twin + 1.3)) * (1 - smooth(span(e, WALK_END + 0.35, WALK_END + 0.8))), plain: true });
 
+/**
+ * 0..1: the viewer's own dashed lines from the cameras that see him to him. Out while the viewport looks
+ * through CAM 01: another camera's line would run across that picture from its edge to him, on the 3D side of
+ * the wipe only. Back as the viewport flies out, where they show which cameras have him.
+ */
+export const sightLinesAt = (e: number) => smooth(span(e, BEAT.twin + 0.05, BEAT.twin + 0.4));
+
 /** 0..1: the sight lines from the cameras to him (each camera's own line only while it sees him). */
 export const raysAt = (e: number) => smooth(span(e, BEAT.track - 0.2, BEAT.track + 0.15)) * (1 - smooth(span(e, WALK_END + 0.35, WALK_END + 0.8)));
 /**
@@ -468,12 +508,13 @@ export function wallAt(e: number): WallState {
  * is slow only as it leaves the left edge and as it reaches the right one.
  */
 export const wipeAt = (e: number) => (e < WIPE[0] ? 0 : e >= WIPE[1] ? 1 : smooth(span(e, WIPE[0], WIPE[1])));
-/** The wireframe behind the wipe's line: [leading edge, trailing edge, strength] (see WIRE_BAND). */
-function wireWakeAt(e: number): readonly [number, number, number] | undefined {
+/** The wireframe behind the wipe's line: [leading edge, trailing edge, strength, texture given up under it] (WIRE_BAND). */
+function wireWakeAt(e: number): readonly [number, number, number, number] | undefined {
   if (e <= WIPE[0] || e >= WIRE_OUT[1]) return undefined;
   const head = wipeAt(e);
   const tail = lerp(Math.max(head - WIRE_BAND, 0), head, smooth(span(e, WIRE_OUT[0], WIRE_OUT[1])));
-  return [head, tail, WIRE_STRENGTH * (1 - smooth(span(e, WIPE[1], WIRE_OUT[1])))];
+  const left = 1 - smooth(span(e, WIPE[1], WIRE_OUT[1]));
+  return [head, tail, WIRE_STRENGTH * left, WIRE_UNDER * left];
 }
 /** 0..1: the wipe's line and its two labels: up at the left edge as the push comes to rest, out once it is through. */
 export const wipeLineAt = (e: number) => span(e, WIPE[0] - 0.05, WIPE[0] + 0.15) * (1 - span(e, WIPE[1] + 0.03, WIPE[1] + 0.17));
@@ -540,6 +581,44 @@ const DEG = Math.PI / 180;
 export function cctvAt(e: number): CameraId | null {
   return e < BEAT.twin + 0.2 ? LOCK_FIRST : null;
 }
+
+/** 0..1 at an even pace, setting off and coming to rest softly (each over `soft` of the way). */
+function glide(u: number, soft = 0.2) {
+  if (u <= 0) return 0;
+  if (u >= 1) return 1;
+  if (u < soft) return (u * u) / (2 * soft * (1 - soft));
+  if (u > 1 - soft) return 1 - ((1 - u) * (1 - u)) / (2 * soft * (1 - soft));
+  return (u - soft / 2) / (1 - soft);
+}
+/** How many times as large CAM 01's picture is drawn (the push into it: PUSH), 1: all of it. */
+const PUSHED = 1 + PUSH.in + PUSH.creep;
+function pushAt(e: number) {
+  if (e >= BEAT.twin) return lerp(PUSHED, 1, smooth(span(e, BEAT.twin, BEAT.twin + PUSH.out)));
+  return 1 + PUSH.in * smooth(span(e, PUSH.fast[0], PUSH.fast[1])) + PUSH.creep * glide(span(e, PUSH.slow[0], PUSH.slow[1]));
+}
+/**
+ * The part of CAM 01's picture that is drawn at `e`, in the rectangle the recording fills edge to edge
+ * (`rect`: its width over its height); null: all of it. The point it closes in about is the one that brings
+ * PUSH.point to PUSH.lands when the push is all the way in (kept inside the picture, so that the picture fills
+ * the rectangle throughout), and stays put from start to end: the picture grows, it does not slide.
+ */
+export function cropAt(e: number, rect: number): Crop | null {
+  const zoom = pushAt(e);
+  if (zoom <= 1.0001) return null;
+  // PUSH.point in the rectangle: a cover fit leaves out the recording's sides (narrower) or its top and bottom (wider)
+  const cx = 0.5 + (PUSH.point[0] - 0.5) / Math.min(1, rect / CCTV_ASPECT);
+  const cy = 0.5 + (PUSH.point[1] - 0.5) / Math.min(1, CCTV_ASPECT / rect);
+  return { zoom, at: [clamp01((cx * PUSHED - PUSH.lands[0]) / (PUSHED - 1)), clamp01((cy * PUSHED - PUSH.lands[1]) / (PUSHED - 1))] };
+}
+/**
+ * The viewport with that push: the same part of its own view (in a tall window the recording is a band across
+ * the viewport's middle, see footageBand: the point is the same place on screen).
+ */
+function pushed(cam: DemoCam, e: number, ctx: DemoContext): DemoCam {
+  const band = ctx.aspect < 1 ? Math.min(1, footageBand(ctx.poses[LOCK_FIRST].fov, ctx.aspect)) : 1;
+  const crop = cropAt(e, ctx.aspect / band);
+  return crop ? { ...cam, crop: { zoom: crop.zoom, at: [crop.at[0], 0.5 + (crop.at[1] - 0.5) * band] } } : cam;
+}
 export const cctvFilterAt = (_e: number) => "";
 
 const chestOf = (feet: Vec3): Vec3 => [feet[0], feet[1] + 0.98, feet[2]];
@@ -576,12 +655,14 @@ function flyOut(e: number, ctx: DemoContext): DemoCam {
   const R = wholeRoom(ctx);
   const mid: Vec3 = [cam1.p[0], ctx.bounds.max[1] + FLY.up, cam1.p[2]];
   const xs = [BEAT.twin, BEAT.twin + FLY.at, BEAT.twin + FLY.end];
-  return {
+  const cam: DemoCam = {
     p: pchip3(xs, [cam1.p, mid, R.p], e),
     t: pchip3(xs, [cam1.t, [lerp(cam1.t[0], R.t[0], 0.5), ctx.bounds.min[1] + FLY.aim, lerp(cam1.t[2], R.t[2], 0.5)], R.t], e),
     roll: pchip(xs, [cam1.roll, 0, 0], e),
     fov: pchip(xs, [cam1.fov, lerp(cam1.fov, R.fov, 0.6), R.fov], e),
   };
+  // it sets off from the push's closer picture and gives the whole view back as it rises
+  return pushed(cam, e, ctx);
 }
 
 /** The free camera: metres from him at its start (CAM 04's line of sight), half way round, and at its end (CAM 01's). */
@@ -782,7 +863,7 @@ function holdBoth(ctx: DemoContext, feet: Vec3, { az, el, sx, sy }: { az: number
 }
 
 export function cameraAt(e: number, ctx: DemoContext): DemoCam {
-  if (e < BEAT.twin) return throughCamera(LOCK_FIRST, ctx);
+  if (e < BEAT.twin) return pushed(throughCamera(LOCK_FIRST, ctx), e, ctx);
   // the twin: out of CAM 01 to the whole room, which stays until he has come in
   if (e < BEAT.twin + FLY.end) return flyOut(e, ctx);
   if (e < BEAT.free) return trackCamera(e, ctx);

@@ -15,7 +15,7 @@ import { useAvatarStore } from "../reconstruction/useAvatarStore";
 import { subjectSample } from "../sentry/SceneActors";
 import { evidenceAt } from "../sentry/useEvidence";
 import { demoLook } from "./demoLook";
-import { CAMERA_ORDER, DEMO_CLIP, DEMO_SUBJECT, END_HOLD_SECONDS } from "./demoScript";
+import { CAMERA_ORDER, DEMO_CLIP, DEMO_SUBJECT, END_HOLD_SECONDS, type Crop } from "./demoScript";
 import { closeLeadIn, leadInFaltered, leadInOpen, leadInRolling, leadInSettled, leadInState, openLeadIn, playLeadIn, stepLeadIn } from "./leadIn";
 import { activeScript } from "./scripts";
 import { recordingSources } from "./recordingSources";
@@ -155,6 +155,15 @@ function setCanvasFilter(canvas: HTMLCanvasElement, filter: string) {
   if (canvas.style.filter !== filter) canvas.style.filter = filter;
 }
 
+/** The viewport renders only `crop` of its view, as large as the whole (a view offset); none: all of it. */
+function setCrop(camera: THREE.PerspectiveCamera, crop: Crop | undefined, size: { width: number; height: number }) {
+  if (crop && crop.zoom > 1.0001 && size.width > 0 && size.height > 0) {
+    const w = size.width / crop.zoom;
+    const h = size.height / crop.zoom;
+    camera.setViewOffset(size.width, size.height, crop.at[0] * (size.width - w), crop.at[1] * (size.height - h), w, h);
+  } else if (camera.view?.enabled) camera.clearViewOffset();
+}
+
 /**
  * Runs the demo walkthrough from inside the canvas. Every frame, before the scene's own per-frame work,
  * it sets the incident time, the camera, the room build fronts, the ceiling and the subject look from
@@ -163,6 +172,7 @@ function setCanvasFilter(canvas: HTMLCanvasElement, filter: string) {
 export function DemoDirector() {
   const phase = useDemoStore((s) => s.phase);
   const gl = useThree((s) => s.gl);
+  const get = useThree((s) => s.get);
 
   const snapshot = useRef<Snapshot | null>(null);
   /** Demo time shown while preparing (warm-up of the looks behind the loading card). */
@@ -270,6 +280,9 @@ export function DemoDirector() {
       camera.fov = cam.fov;
       camera.updateProjectionMatrix();
     }
+    // a part of that view as large as the whole (the push into a recording, which the wall draws the same way:
+    // the same lens and place, so the 3D view stays in register with the recording over it)
+    setCrop(camera, cam.crop, size);
     camera.updateMatrixWorld(true);
 
     // ---- room
@@ -287,7 +300,7 @@ export function DemoDirector() {
     if (sweep && buildWire.object) prepareBuildSweep(buildWire.object); // (once: behind the loading card, at a WARM_UP time)
     // (a line is one device pixel wide whatever the picture's size: in a larger picture it is that much
     // thinner, and gets that much more strength; the script's figure is for a picture 720 pixels high)
-    if (sweep) buildUniforms.uBuildSweep.value.set(sweep[0], sweep[1], (sweep[2] * gl.domElement.height) / 720, 0);
+    if (sweep) buildUniforms.uBuildSweep.value.set(sweep[0], sweep[1], (sweep[2] * gl.domElement.height) / 720, sweep[3] ?? 0);
     else buildUniforms.uBuildSweep.value.set(0, 0, 0, 0);
     if (buildWire.object) buildWire.object.visible = build.texY < 1e5 || sweep !== null; // fully textured, no sweep: no wire passes its shader
     const cutY = bounds.max[1] - roomConfig.ceilingCutOffset;
@@ -321,6 +334,7 @@ export function DemoDirector() {
     const cameraTags = S.cameraTagsAt?.(e);
     demoLook.cameraTags = cameraTags?.show ?? 1;
     demoLook.plainCameraTags = cameraTags?.plain ?? false;
+    demoLook.sightLines = S.sightLinesAt?.(e) ?? 1;
     const path = S.pathAt(e);
     demoLook.path.draw = path.draw;
     demoLook.path.alpha = path.alpha;
@@ -497,6 +511,7 @@ export function DemoDirector() {
     if (!snap) return;
     snapshot.current = null;
     setCanvasFilter(gl.domElement, "");
+    setCrop(get().camera as THREE.PerspectiveCamera, undefined, get().size);
     demoLook.active = false;
     demoLook.hologram = 0;
     demoLook.hideBody = false;
@@ -509,6 +524,7 @@ export function DemoDirector() {
     demoLook.tagLift = 0;
     demoLook.cameraTags = 1;
     demoLook.plainCameraTags = false;
+    demoLook.sightLines = 1;
     demoLook.path.draw = 0;
     demoLook.path.alpha = 0;
     demoLook.path.labels = 0;
@@ -551,7 +567,7 @@ export function DemoDirector() {
       currentTime: Math.min(Math.max(snap.time, 0), s.duration),
       seekToken: s.seekToken + 1,
     }));
-  }, [phase, gl]);
+  }, [phase, gl, get]);
 
   useFrame((three) => {
     const s = useDemoStore.getState();

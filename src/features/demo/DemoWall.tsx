@@ -8,7 +8,7 @@ import type { CameraId, SecurityCamera } from "../../types/security";
 import type { AppearanceClipManifest } from "../reconstruction/ReconstructionTypes";
 import { peekTexture, useAppearanceStore } from "../reconstruction/useAppearanceStore";
 import { CCTV_ASPECT } from "../../config/cctv";
-import { clamp01, DEMO_CLIP, DEMO_SUBJECT, footageBand, lerp } from "./demoScript";
+import { clamp01, DEMO_CLIP, DEMO_SUBJECT, footageBand, lerp, type Crop } from "./demoScript";
 import { activeScript } from "./scripts";
 import { useDemoStore } from "./useDemoStore";
 import { leadInPicture } from "./leadIn";
@@ -67,6 +67,11 @@ interface FeedStyle {
   plain?: boolean;
   /** The part of the recording to draw (its pixels); left out: all of it that fills the rectangle, punched in. */
   src?: { sx: number; sy: number; sw: number; sh: number };
+  /**
+   * A push into the picture: only this part of what fills the rectangle is drawn, as large as the whole (the
+   * viewport under it shows the same part of its own view: DemoCam.crop). Left out or null: all of it.
+   */
+  crop?: Crop | null;
 }
 
 interface Env {
@@ -350,6 +355,12 @@ function drawFeed(ctx: CanvasRenderingContext2D, env: Env, cam: SecurityCamera, 
       sw /= zoom;
       sh /= zoom;
     }
+    if (st.crop && st.crop.zoom > 1 && !st.src) {
+      sx += sw * st.crop.at[0] * (1 - 1 / st.crop.zoom);
+      sy += sh * st.crop.at[1] * (1 - 1 / st.crop.zoom);
+      sw /= st.crop.zoom;
+      sh /= st.crop.zoom;
+    }
     ctx.drawImage(picture, sx, sy, sw, sh, r.x, r.y, r.w, r.h);
 
     // The wall's lead-in: earlier footage of this camera, from its own player (leadIn.ts), over the recording
@@ -616,7 +627,9 @@ export function DemoWall() {
           const r: Rect = { x: x0 + (i % cols) * (tw + gap) * k, y: y0 + Math.floor(i / cols) * (tileH + gap * k), w: tw * k, h: tileH };
           if (r.x >= W || r.y >= H || r.x + r.w <= 0 || r.y + r.h <= 0) return;
           // (the other feeds' brackets leave with their names while the focus tile takes the screen)
-          drawFeed(ctx, env, cam, r, style(r, i !== focus ? chrome : 1, chrome, i === focus ? first.punch : 0, first.focusTime, i));
+          // (the push goes on into the focus tile's picture while the tile is still growing)
+          const feed = style(r, i !== focus ? chrome : 1, chrome, i === focus ? first.punch : 0, first.focusTime, i);
+          drawFeed(ctx, env, cam, r, i === focus ? { ...feed, crop: script.cropAt?.(e, r.w / r.h) } : feed);
           // portrait: the other feeds stay on screen round the focus tile's band, so they go dark as it grows
           if (portrait && i !== focus && z > 0) {
             ctx.globalAlpha = Math.min(1, z * 1.6);
@@ -634,7 +647,7 @@ export function DemoWall() {
       if (!cam) return;
       const bandH = portrait ? H * Math.min(1, footageBand(replay.cameraPoses[cam.id].fov, aspect)) : H;
       const r: Rect = { x: 0, y: (H - bandH) / 2, w: W, h: bandH };
-      drawFeed(ctx, env, cam, r, style(r, 1, 0, view.punch, view.focusTime, focus));
+      drawFeed(ctx, env, cam, r, { ...style(r, 1, 0, view.punch, view.focusTime, focus), crop: script.cropAt?.(e, r.w / r.h) });
     };
     raf = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(raf);

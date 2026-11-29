@@ -269,9 +269,11 @@ export interface BuildState {
   /**
    * The wireframe over the textured room in a band of the screen: its leading and trailing edge (0..1 of the
    * picture's width, from the left) and the strength of its lines in a picture 720 pixels high. (Demo 2: behind
-   * the wipe from recording to 3D.)
+   * the wipe from recording to 3D.) `dim`, 0..1: how far the room's texture gives way to the scan's own look
+   * next to the leading edge (dark, a little of its light left in blue), coming back over the band: the lines
+   * stand on that, the room is a mesh first and takes its texture after. Left out: the texture as it is.
    */
-  sweep?: readonly [head: number, tail: number, strength: number];
+  sweep?: readonly [head: number, tail: number, strength: number, dim?: number];
 }
 
 const ALL = 1e6;
@@ -568,6 +570,15 @@ export function flashAt(e: number): number {
 
 // ---------------------------------------------------------------- camera
 
+/**
+ * A part of a picture drawn as large as the whole: `zoom` times as large (1 or more), about the point `at`,
+ * which stays where it is (shares of the picture's width and height, from its top left).
+ */
+export interface Crop {
+  zoom: number;
+  at: readonly [number, number];
+}
+
 export interface DemoCam {
   p: Vec3;
   /** Look-at point. */
@@ -578,6 +589,11 @@ export interface DemoCam {
   roll: number;
   /** Vertical field of view of the viewport, degrees. */
   fov: number;
+  /**
+   * The viewport shows only this part of that view, as large as the whole (the same lens, a smaller part of
+   * its picture: what a push into a recording does to the recording). Left out: all of it.
+   */
+  crop?: Crop;
 }
 
 export interface DemoContext {

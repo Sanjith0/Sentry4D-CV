@@ -210,7 +210,10 @@ const SubjectActor = memo(function SubjectActor({ track, xray }: { track: Subjec
     {
       const arr = sight.geom.attributes.position.array as Float32Array;
       let k = 0;
-      if (shown && observed) {
+      // (the demo walkthrough fades them: looking through a camera, another camera's line would cross its picture)
+      const strength = demoLook.active ? demoLook.sightLines : 1;
+      sight.mat.opacity = 0.9 * strength;
+      if (shown && observed && strength > 0.004) {
         const poses = useReplayStore.getState().cameraPoses;
         for (const c of ev!.observers) {
           arr.set(poses[c].position, k * 6);
