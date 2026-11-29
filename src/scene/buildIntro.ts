@@ -38,9 +38,9 @@ export const buildUniforms = {
    * trailing edge (both 0..1 of the picture's width from the left; its lines have their full strength over the
    * first SWEEP_HOLD of the band and fade out from there to the trailing edge), z: strength of its lines (0: no
    * sweep, the wireframe goes by the heights above; above 1 for a large picture: what a line ends up with is capped).
-   * w, 0..1: under those lines the textured surface gives way to the scan's own look (SWEEP_UNDER) by this much
-   * next to the leading edge, and has its texture back by SWEEP_TEXTURED of the band: a mesh first, a picture
-   * after. (0: the texture as it is.)
+   * w, 0..1: under those lines the textured surface is this much darker next to the leading edge (its own
+   * colours, less of their light, so that the lines stand out on it) and has its full light back by
+   * SWEEP_TEXTURED of the band. (0: the texture as it is.)
    */
   uBuildSweep: { value: new THREE.Vector4(0, 0, 0, 0) },
 };
@@ -71,16 +71,10 @@ const SWEEP_FULL = 0.011;
 /** Sweep: the share of the band, from its leading edge, over which the lines keep their full strength. */
 const SWEEP_HOLD = 0.25;
 /**
- * Sweep: the textured surface under the lines (uBuildSweep.w). It keeps its place in the band up to the first
- * share and has all of its texture back by the second.
+ * Sweep: the textured surface under the lines (uBuildSweep.w). It is at its darkest in the band up to the
+ * first share and has all of its light back by the second.
  */
-const SWEEP_TEXTURED = [0.4, 0.82] as const;
-/**
- * Sweep: what the surface gives way to there, in the renderer's linear light: a dark blue, plus this much of
- * the surface's own brightness in blue (so that a wall, a table and a window are still told apart under the lines).
- */
-const SWEEP_UNDER = { base: [0.004, 0.012, 0.03], lit: [0.05, 0.2, 0.38] } as const;
-const glsl3 = (v: readonly [number, number, number]) => `vec3(${v.map((x) => x.toFixed(4)).join(", ")})`;
+const SWEEP_TEXTURED = [0.2, 0.85] as const;
 const sweepReady = new WeakSet<THREE.BufferGeometry>();
 
 /**
@@ -273,7 +267,7 @@ function injectVaryings(shader: THREE.WebGLProgramParametersWithUniforms) {
 
 /**
  * Textured surface: hidden above the texture front, with a bright scan line at the front. In a sweep
- * (uBuildSweep.w): the scan's own look instead of its texture in the band behind the sweep's leading edge.
+ * (uBuildSweep.w): darker in the band behind the sweep's leading edge, under the wireframe's lines.
  */
 export function applyBuildClip(material: THREE.Material) {
   const prev = material.onBeforeCompile;
@@ -309,14 +303,12 @@ if (uBuildSweep.w > 0.0) {
   float bAcross = 0.5 + 0.5 * vBuildClip.x / vBuildClip.y;
   float bBehind = (uBuildSweep.x - bAcross) / max(uBuildSweep.x - uBuildSweep.y, 1e-4);
   if (bBehind >= 0.0 && bBehind < 1.0) {
-    float bLight = dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722));
-    vec3 bUnder = ${glsl3(SWEEP_UNDER.base)} + bLight * ${glsl3(SWEEP_UNDER.lit)};
-    gl_FragColor.rgb = mix(gl_FragColor.rgb, bUnder, uBuildSweep.w * (1.0 - smoothstep(${SWEEP_TEXTURED[0].toFixed(3)}, ${SWEEP_TEXTURED[1].toFixed(3)}, bBehind)));
+    gl_FragColor.rgb *= 1.0 - uBuildSweep.w * (1.0 - smoothstep(${SWEEP_TEXTURED[0].toFixed(3)}, ${SWEEP_TEXTURED[1].toFixed(3)}, bBehind));
   }
 }`,
       );
   };
-  chainKey(material, "build-v4");
+  chainKey(material, "build-v5");
   material.needsUpdate = true;
 }
 

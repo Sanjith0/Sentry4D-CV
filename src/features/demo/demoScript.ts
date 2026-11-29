@@ -269,9 +269,9 @@ export interface BuildState {
   /**
    * The wireframe over the textured room in a band of the screen: its leading and trailing edge (0..1 of the
    * picture's width, from the left) and the strength of its lines in a picture 720 pixels high. (Demo 2: behind
-   * the wipe from recording to 3D.) `dim`, 0..1: how far the room's texture gives way to the scan's own look
-   * next to the leading edge (dark, a little of its light left in blue), coming back over the band: the lines
-   * stand on that, the room is a mesh first and takes its texture after. Left out: the texture as it is.
+   * the wipe from recording to 3D.) `dim`, 0..1: how much darker the room's texture is next to the leading
+   * edge (its own colours, less of their light), with all of it back further down the band: the lines stand
+   * out on that. Left out: the texture as it is.
    */
   sweep?: readonly [head: number, tail: number, strength: number, dim?: number];
 }

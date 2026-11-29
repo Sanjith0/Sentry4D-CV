@@ -41,8 +41,8 @@ import {
  *   2.1  LOCK       "One person. Found in every camera."  his SAM 2.1 cut-out lights up in every feed
  *   3.4  REVEAL     "The same moment. Rebuilt in 3D."  push into CAM 01 and on into its picture, until he is
  *                   large in it (PUSH); a wipe crosses the picture: recording on one side, 3D view on the
- *                   other, both showing the same part of that camera's view. Behind the wipe's line the room
- *                   is its wireframe on dark before it has its texture; he keeps his own look
+ *                   other, both showing the same part of that camera's view. Behind the wipe's line the
+ *                   room's wireframe shows over its texture, which is darker under it; he keeps his own look
  *   5.7  TWIN       "The whole room. Scanned to scale."  the viewport rises out of CAM 01 to the whole room
  *                   seen from outside (only the room: what the scan caught beyond its walls is left out) while
  *                   it melts to its LiDAR wireframe; he fades out, time rewinds, the four cameras' coverage
@@ -96,13 +96,13 @@ const WIPE = [BEAT.reveal + 0.5, BEAT.reveal + 2.1] as const;
  * (see uBuildSweep). WIRE_STRENGTH: of a line whose triangles are large on screen, in a picture 720 pixels high.
  */
 const WIRE_BAND = 0.4;
-const WIRE_STRENGTH = 0.36;
+const WIRE_STRENGTH = 0.44;
 /**
- * Under those lines the room is a mesh before it is a picture: next to the line this much of its texture gives
- * way to the scan's own look (dark, a little of its light left in blue), and it has its texture back further
- * down the band (BuildState.sweep). He and the chair he carries are no part of the room: they keep their look.
+ * Under those lines the room keeps its texture and its colours, with this much less of their light next to the
+ * line and all of it back further down the band (BuildState.sweep): light lines do not show on a bright floor
+ * or wall as it is. He and the chair he carries are no part of the room: they keep their look.
  */
-const WIRE_UNDER = 0.96;
+const WIRE_UNDER = 0.5;
 /** As the line comes to rest at the right edge the band closes up on it; its lines are out by the twin beat. */
 const WIRE_OUT = [WIPE[1] - 0.25, BEAT.twin - 0.04] as const;
 /**
@@ -508,7 +508,7 @@ export function wallAt(e: number): WallState {
  * is slow only as it leaves the left edge and as it reaches the right one.
  */
 export const wipeAt = (e: number) => (e < WIPE[0] ? 0 : e >= WIPE[1] ? 1 : smooth(span(e, WIPE[0], WIPE[1])));
-/** The wireframe behind the wipe's line: [leading edge, trailing edge, strength, texture given up under it] (WIRE_BAND). */
+/** The wireframe behind the wipe's line: [leading edge, trailing edge, strength, how much darker the room is under it] (WIRE_BAND). */
 function wireWakeAt(e: number): readonly [number, number, number, number] | undefined {
   if (e <= WIPE[0] || e >= WIRE_OUT[1]) return undefined;
   const head = wipeAt(e);
