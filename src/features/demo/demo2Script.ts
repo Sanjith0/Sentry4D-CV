@@ -31,8 +31,10 @@ import {
  *
  *   0.0  WALL       "Four security cameras. One room."  the wall of the four recordings, already playing
  *                   (he turns from the table to the chair); over it a reel of analysis names spins like a slot
- *                   machine's and stops on "Incident reconstruction"; a sweep crosses every feed, and behind
- *                   its line the wall is some three seconds further on, past where he stands still (LEAD_IN)
+ *                   machine's and stops on "Incident reconstruction" (the names before and after it show above
+ *                   and below the bar, thinning out to nothing, until it has stopped); a sweep crosses every
+ *                   feed, and behind its line the wall is some three seconds further on, past where he stands
+ *                   still (LEAD_IN)
  *   2.1  LOCK       "One person. Found in every camera."  his SAM 2.1 cut-out lights up in every feed
  *   3.4  REVEAL     "The same moment. Rebuilt in 3D."  push into CAM 01; a wipe crosses the picture: recording
  *                   on one side, 3D view on the other, the room's wireframe trailing its line
@@ -56,7 +58,8 @@ import {
  *  21.2  TIMELINE   "The whole incident. In one view."  the room turns to its wireframe and the camera comes
  *                   round beside the track: his body at five earlier moments stands along it, each with its
  *                   time, he himself walks on among them (white, "NOW")
- *  23.8  END CARD   "Security footage in. 3D replay out."
+ *  23.8  END CARD   "Security footage in. 3D replay out."  under the address, small: "Reconstructed from
+ *                   real CCTV footage, not AI-generated content" ("CCTV" in the accent colour)
  */
 export const DEMO_DURATION = 25.0;
 
@@ -367,8 +370,9 @@ export const WALL_RESERVE = 0.28;
 
 /**
  * The opening title: a reel of analysis names that spins like a slot machine's and stops on one. `names` in
- * the order they come past, `stop` the one it stops on (those after it are only seen coming, at the edge of
- * the window), `land` when that one reaches the middle: the bar leaves for its place under the wall just after.
+ * the order they come past, `stop` the one it stops on (the one after it is only seen coming, above the bar,
+ * as the one before it is seen leaving below), `land` when that one reaches the middle: the bar leaves for its
+ * place under the wall just after.
  */
 export const REEL = {
   names: [

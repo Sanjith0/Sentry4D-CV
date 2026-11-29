@@ -14,13 +14,34 @@ const TITLE_REST = 0.78;
 const TITLE_SHADOW = "0 0.6em 2em rgba(2,6,12,0.6), 0 0 0 1px rgba(34,211,238,0.14)";
 /** The bar swells by this much, about its middle, as the reel stops. */
 const TITLE_POP = 0.03;
-/** The reel is a drum seen from the front: the angle between two names on it (rad) and its radius (em). */
-const REEL_STEP = 0.84;
-const REEL_RADIUS = 1.6;
-/** Its window: the names fade out towards the top and the bottom of the bar. */
-const REEL_WINDOW = "linear-gradient(to bottom, transparent 6%, #000 33%, #000 69%, transparent 94%)";
+/**
+ * The reel is a drum seen from the front: the angle between two names on it (rad) and its radius (em). The bar
+ * is only its middle: the names next to the one in the bar stand clear of it, above and below, to be read too.
+ */
+const REEL_STEP = 0.62;
+const REEL_RADIUS = 3.6;
+/** How far above and below the bar's middle the drum shows (em), and how far of that at full strength. */
+const REEL_REACH = 3.8;
+const REEL_CLEAR = 1.8;
+/** Full strength in the middle, thinning out to nothing at the top and at the bottom. */
+const reelFade = (tone: string) => {
+  const edge = 50 * (1 - REEL_CLEAR / REEL_REACH);
+  return `linear-gradient(to bottom, transparent 0%, ${tone} ${edge.toFixed(2)}%, ${tone} ${(100 - edge).toFixed(2)}%, transparent 100%)`;
+};
+/**
+ * The drum's window. While it turns: beyond the bar, the names thinning out towards its top and its bottom.
+ * Once it has stopped: the bar itself (nothing of the reel shows outside the bar from then on).
+ */
+const REEL_OPEN = { inset: `${(0.75 - REEL_REACH).toFixed(2)}em`, mask: reelFade("#000") };
+const REEL_SHUT = { inset: "", mask: "linear-gradient(to bottom, transparent 6%, #000 33%, #000 69%, transparent 94%)" };
+/**
+ * Behind the names outside the bar, so that they read on the recordings: a shade that thins out the same way
+ * (and at its two ends, which leaves it without an edge).
+ */
+const REEL_SHADE = reelFade("rgba(4,7,12,0.66)");
+const REEL_SHADE_ENDS = "linear-gradient(to right, transparent 0%, #000 7%, #000 93%, transparent 100%)";
 /** While the drum is fast its names smear along their way: over this long (s), from this speed on (names per second). */
-const REEL_SHUTTER = 1 / 24;
+const REEL_SHUTTER = 1 / 36;
 const REEL_SHARP = 4;
 /** The smear is drawn with this many copies of the letters on either side of them. */
 const SMEAR_COPIES = 6;
@@ -95,7 +116,10 @@ export function Demo2Overlay() {
   const wipeRight = useRef<HTMLDivElement>(null);
   const titleDim = useRef<HTMLDivElement>(null);
   const titleBar = useRef<HTMLDivElement>(null);
+  const titlePill = useRef<HTMLDivElement>(null);
   const titleIcon = useRef<SVGSVGElement>(null);
+  const reelShade = useRef<HTMLDivElement>(null);
+  const reelWindow = useRef<HTMLSpanElement>(null);
   const reelRows = useRef<(HTMLSpanElement | null)[]>([]);
   const titleBusy = useRef<HTMLSpanElement>(null);
   const titleDone = useRef<HTMLSpanElement>(null);
@@ -176,20 +200,37 @@ export function Demo2Overlay() {
           const bar = titleBar.current.style;
           bar.opacity = alpha.toFixed(3);
           bar.transform = `translate3d(-50%, ${y.toFixed(1)}px, 0) scale(${scale.toFixed(4)})`;
-          bar.borderColor = `rgba(${Math.round(lerp(255, 103, lit))},${Math.round(lerp(255, 232, lit))},${Math.round(lerp(255, 249, lit))},${lerp(0.15, 0.95, lit).toFixed(3)})`;
-          bar.boxShadow = `${TITLE_SHADOW}, 0 0 1.6em rgba(34,211,238,${(0.6 * lit).toFixed(3)}), inset 0 0 0.9em rgba(34,211,238,${(0.2 * lit).toFixed(3)})`;
+          if (titlePill.current) {
+            const pill = titlePill.current.style;
+            pill.borderColor = `rgba(${Math.round(lerp(255, 103, lit))},${Math.round(lerp(255, 232, lit))},${Math.round(lerp(255, 249, lit))},${lerp(0.15, 0.95, lit).toFixed(3)})`;
+            pill.boxShadow = `${TITLE_SHADOW}, 0 0 1.6em rgba(34,211,238,${(0.6 * lit).toFixed(3)}), inset 0 0 0.9em rgba(34,211,238,${(0.2 * lit).toFixed(3)})`;
+          }
           titleDim.current.style.opacity = (0.5 * alpha * (1 - m)).toFixed(3);
           if (titleIcon.current) titleIcon.current.style.color = `rgb(${Math.round(lerp(148, 103, lit))},${Math.round(lerp(163, 232, lit))},${Math.round(lerp(184, 249, lit))})`;
 
-          // the reel: a drum seen from the front. A name comes over its top, is full size in the middle and
-          // leaves under it; while the drum is fast its letters smear along their way
+          // the reel: a drum seen from the front. A name comes over its top, is full size in the middle (the
+          // bar) and leaves under it; the names on their way in and out show above and below the bar, fainter
+          // the further off; while the drum is fast its letters smear along their way
           const blur = Math.max(0, Math.abs(reel.speed) - REEL_SHARP) * REEL_RADIUS * REEL_STEP * REEL_SHUTTER;
           const ink = (1 - 0.72 * Math.min(1, blur / 0.45)).toFixed(3);
+          if (reelShade.current) {
+            show(reelShade.current, reel.lock < 1);
+            reelShade.current.style.opacity = (1 - reel.lock).toFixed(3);
+          }
+          if (reelWindow.current) {
+            const win = reel.lock < 1 || reel.flash > 0 ? REEL_OPEN : REEL_SHUT;
+            const box = reelWindow.current.style;
+            if (box.top !== win.inset) {
+              box.top = box.bottom = win.inset;
+              box.maskImage = win.mask;
+              box.setProperty("-webkit-mask-image", win.mask);
+            }
+          }
           reelRows.current.forEach((el, i) => {
             if (!el) return;
             const turn = (i - reel.at) * REEL_STEP;
             const facing = Math.abs(turn) < 1.5 ? Math.cos(turn) : 0;
-            const seen = facing * facing * (i === REEL.stop ? 1 : 1 - reel.lock); // once it has stopped the others leave
+            const seen = facing * (i === REEL.stop ? 1 : 1 - reel.lock); // once it has stopped the others leave
             el.style.visibility = seen > 0.004 ? "visible" : "hidden";
             if (seen <= 0.004) return;
             el.style.opacity = seen.toFixed(3);
@@ -341,34 +382,41 @@ export function Demo2Overlay() {
           </div>
 
           {/* title bar: its reel turns over the middle of the wall, then it flies to its place over the caption */}
-          <div
-            ref={titleBar}
-            className="absolute top-0 left-1/2 z-10 flex w-[min(88vw,70vh)] origin-top items-center gap-[0.7em] rounded-full border border-white/15 bg-ink-950/85 px-[1.1em] py-[0.62em]"
-            style={{ display: "none", fontSize: "clamp(13px, min(3vh, 4.3vw), 60px)", boxShadow: TITLE_SHADOW }}
-          >
-            <Box ref={titleIcon} className="h-[1em] w-[1em] shrink-0 text-slate-400" />
-            <span className="relative h-[1.5em] min-w-0 flex-1">
-              <span className="absolute inset-x-0 -inset-y-[0.62em] overflow-hidden" style={{ maskImage: REEL_WINDOW, WebkitMaskImage: REEL_WINDOW }}>
-                {REEL.names.map((name, i) => (
-                  <span
-                    key={`${i} ${name}`}
-                    ref={(el) => {
-                      reelRows.current[i] = el;
-                    }}
-                    className="absolute top-1/2 left-0 -mt-[0.75em] leading-[1.5] font-medium whitespace-nowrap text-slate-50"
-                    style={{ visibility: "hidden" }}
-                  >
-                    {name}
-                  </span>
-                ))}
+          <div ref={titleBar} className="absolute top-0 left-1/2 z-10 w-[min(88vw,70vh)] origin-top" style={{ display: "none", fontSize: "clamp(13px, min(3vh, 4.3vw), 60px)" }}>
+            <div
+              ref={reelShade}
+              className="absolute inset-x-0 top-1/2 -translate-y-1/2"
+              style={{ display: "none", height: `${2 * REEL_REACH}em`, background: REEL_SHADE, maskImage: REEL_SHADE_ENDS, WebkitMaskImage: REEL_SHADE_ENDS }}
+            />
+            <div
+              ref={titlePill}
+              className="relative flex items-center gap-[0.7em] rounded-full border border-white/15 bg-ink-950/85 px-[1.1em] py-[0.62em]"
+              style={{ boxShadow: TITLE_SHADOW }}
+            >
+              <Box ref={titleIcon} className="h-[1em] w-[1em] shrink-0 text-slate-400" />
+              <span className="relative h-[1.5em] min-w-0 flex-1">
+                <span ref={reelWindow} className="absolute inset-x-0 -inset-y-[0.62em] overflow-hidden" style={{ maskImage: REEL_SHUT.mask, WebkitMaskImage: REEL_SHUT.mask }}>
+                  {REEL.names.map((name, i) => (
+                    <span
+                      key={`${i} ${name}`}
+                      ref={(el) => {
+                        reelRows.current[i] = el;
+                      }}
+                      className="absolute top-1/2 left-0 -mt-[0.75em] leading-[1.5] font-medium whitespace-nowrap text-slate-50"
+                      style={{ visibility: "hidden" }}
+                    >
+                      {name}
+                    </span>
+                  ))}
+                </span>
               </span>
-            </span>
-            <span className="relative h-[1em] w-[1em] shrink-0">
-              <span ref={titleBusy} className="absolute inset-[0.06em] rounded-full border-[0.11em] border-cyan-300/25 border-t-cyan-300" style={{ opacity: 0 }} />
-              <span ref={titleDone} className="absolute inset-0 flex items-center justify-center text-cyan-300" style={{ opacity: 0 }}>
-                <Check className="h-[1em] w-[1em]" strokeWidth={2.8} />
+              <span className="relative h-[1em] w-[1em] shrink-0">
+                <span ref={titleBusy} className="absolute inset-[0.06em] rounded-full border-[0.11em] border-cyan-300/25 border-t-cyan-300" style={{ opacity: 0 }} />
+                <span ref={titleDone} className="absolute inset-0 flex items-center justify-center text-cyan-300" style={{ opacity: 0 }}>
+                  <Check className="h-[1em] w-[1em]" strokeWidth={2.8} />
+                </span>
               </span>
-            </span>
+            </div>
           </div>
 
           <div className={COLUMN}>
@@ -454,9 +502,9 @@ export function Demo2Overlay() {
                   endParts.current[4] = el;
                 }}
                 className="mt-[2.4vh] font-medium tracking-[0.01em] text-slate-400"
-                style={{ fontSize: "clamp(10px, min(1.8vh, 3vw), 32px)" }}
+                style={{ fontSize: "clamp(10px, min(1.8vh, 2.7vw), 32px)" }}
               >
-                Reconstructed from real footage {"\u00B7"} not generated
+                Reconstructed from real <span className="text-cyan-300">CCTV</span> footage, not AI-generated content
               </div>
             </div>
           </div>
