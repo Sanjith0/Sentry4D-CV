@@ -466,6 +466,11 @@ function Layers() {
     const moving = THREE.MathUtils.smoothstep(speed, 0.45, 0.9);
     const arrowAlpha = gain.arrow * moving;
     const reachNow = speed * FORECAST_HORIZON;
+    // (the same forecast on the console's map)
+    f.speed = speed;
+    f.heading = heading;
+    f.arrow = arrowAlpha;
+    f.route = here && demoLook.pathInfo.length > 0 ? gain.exit : 0;
     if (arrow.current) {
       arrow.current.visible = arrowAlpha > 0.004 && !!here;
       if (arrow.current.visible && here) {

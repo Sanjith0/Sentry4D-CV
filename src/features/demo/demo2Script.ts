@@ -521,6 +521,82 @@ export const wipeLineAt = (e: number) => span(e, WIPE[0] - 0.05, WIPE[0] + 0.15)
 /** Whether they are on screen. */
 export const wipeShown = (e: number) => e >= WIPE[0] - 0.05 && e < WIPE[1] + 0.17;
 
+// ---------------------------------------------------------------- analysis console
+
+/**
+ * The console round the picture (Demo2Console): the stage of the pipeline beside the brand, the cameras and
+ * the subject in two panels in the bands a 4:5 crop of a 16:9 recording leaves out, the incident's seconds in
+ * a strip along the bottom edge. Its figures are read from the reconstruction at the shown moment; what is set
+ * here is only when its parts are on screen, and the stage it names.
+ */
+export const STAGES: readonly { at: number; name: string }[] = [
+  { at: BEAT.wall, name: "FOOTAGE" },
+  { at: BEAT.lock, name: "DETECT" },
+  { at: BEAT.reveal, name: "RECONSTRUCT" },
+  { at: BEAT.track, name: "TRACK" },
+  { at: BEAT.free, name: "FREE VIEW" },
+  { at: BEAT.predict, name: "FORECAST" },
+  { at: BEAT.stats, name: "TIMELINE" },
+];
+/** Index into STAGES. */
+export function stageAt(e: number): number {
+  let i = 0;
+  while (i < STAGES.length - 1 && e >= STAGES[i + 1].at) i++;
+  return i;
+}
+
+/**
+ * The two panels leave as the wall pushes into CAM 01 (the wipe has the whole picture), and are back as the
+ * viewport flies out: once it has taken him out from under the right one (he is at the picture's lower right
+ * in CAM 01's view, and clear of that panel 0.25 s into the flight).
+ */
+const PANELS_OUT = [BEAT.reveal - 0.12, BEAT.reveal + 0.1] as const;
+const PANELS_IN = [BEAT.twin + 0.27, BEAT.twin + 0.8] as const;
+/** While the cameras' panel has nobody to range: its bars are run through this many times a second. */
+const SEARCH_PACE = 0.7;
+
+export interface ConsoleState {
+  /** 0..1: the stage and the scene's figures beside the top bar, and the strip along the bottom edge. */
+  chrome: number;
+  /** 0..1: the cameras' panel (bottom left); it makes way for the recording beside the tracking shot. */
+  cameras: number;
+  /** 0..1: the subject's panel (bottom right). */
+  person: number;
+  /** 0..1: how far the panels still are from their place (they come up into it). */
+  rise: number;
+  /** The subject's panel carries his figures over its map (under the wall of recordings there is room for the map only). */
+  figures: boolean;
+  /** Per camera (CAMERA_ORDER), 0..1: it has him. Before the lock none has; then one after the other, as their pictures light up. */
+  found: number[];
+  /** 0..1 while the search crosses the recordings (its line crosses the map too), else -1. */
+  sweep: number;
+  /** While no camera has him yet: 0..1 over and over, the cameras' bars run to it (a camera's stops as it finds him); else -1. */
+  search: number;
+  /** 0..1: the line he has walked, on the map (from the replay of his walk in on). */
+  trail: number;
+  /** The viewport is a view of its own (not a recording, nor a camera's): the map marks where it looks from. */
+  viewpoint: boolean;
+}
+
+export function consoleAt(e: number): ConsoleState {
+  const chrome = 1 - span(e, BEAT.end, BEAT.end + 0.3);
+  const back = easeOut(span(e, PANELS_IN[0], PANELS_IN[1]));
+  const panels = (e < PANELS_IN[0] ? 1 - smooth(span(e, PANELS_OUT[0], PANELS_OUT[1])) : back) * chrome;
+  const beside = e < WALK_END ? 1 - smooth(span(e, BEAT.track - 0.2, BEAT.track)) : smooth(span(e, WALK_END + 0.15, WALK_END + 0.55));
+  return {
+    chrome,
+    cameras: panels * (e < BEAT.twin ? 1 : beside),
+    person: panels,
+    rise: e < PANELS_IN[0] ? 0 : 1 - back,
+    figures: e >= BEAT.reveal + 1,
+    found: [0, 1, 2, 3].map((i) => (e >= BEAT.reveal + 1 ? 1 : easeOut(span(e, BEAT.lock + i * MATCH_STAGGER, BEAT.lock + i * MATCH_STAGGER + 0.35)))),
+    sweep: e >= SEARCH.scan[0] && e < SEARCH.scan[1] ? span(e, SEARCH.scan[0], SEARCH.scan[1]) : -1,
+    search: e < BEAT.reveal ? (e * SEARCH_PACE) % 1 : -1,
+    trail: smooth(span(e, WALK_FROM, WALK_FROM + 0.3)),
+    viewpoint: e >= BEAT.twin,
+  };
+}
+
 // ---------------------------------------------------------------- chapters
 
 export interface Chapter2 {
@@ -544,8 +620,8 @@ export const CHAPTERS: Chapter2[] = [
 ];
 /** The end card's two lines: what goes in, what comes out. */
 export const END_LINES = ["Security footage in.", "3D replay out."] as const;
-/** Fonts the captions are set in, fetched before the clock starts (CSS font shorthand, see document.fonts.load). */
-export const FONTS: readonly string[] = ['600 40px "Inter Variable"'];
+/** Fonts the captions and the console are set in, fetched before the clock starts (CSS font shorthand, see document.fonts.load). */
+export const FONTS: readonly string[] = ['600 40px "Inter Variable"', '500 12px "JetBrains Mono Variable"', '700 12px "JetBrains Mono Variable"'];
 
 /** Index into CHAPTERS, or -1 during the end card. */
 export function chapterAt(e: number): number {

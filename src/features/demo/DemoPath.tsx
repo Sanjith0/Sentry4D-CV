@@ -8,6 +8,7 @@ import type { Trajectory } from "../sentry/trajectory";
 import { useSubjectTracks } from "../sentry/useSubjectTracks";
 import { demoLook } from "./demoLook";
 import { DEMO_SUBJECT } from "./demoScript";
+import { alongAt, PATH_STEP, pointAt } from "./pathLine";
 import { useDemoStore } from "./useDemoStore";
 
 /** Half-width of the line itself, and how far its glow reaches from the centre line (m). */
@@ -18,7 +19,7 @@ const TRAIL_THIN = 0.5;
 /** Above the scanned floor (m). */
 const LIFT = 0.035;
 /** Spacing of the path's points (m). */
-const STEP = 0.05;
+const STEP = PATH_STEP;
 const SAMPLE = 1 / 15;
 /** One texel of the baked distance field (m), and the spacing of the sheet's vertices (m). */
 const TEXEL = 0.0125;
@@ -42,30 +43,6 @@ interface Built {
 }
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
-
-/** Metres along the path at incident time t. */
-function alongAt(b: Built, t: number) {
-  const { times } = b;
-  if (t <= times[0]) return 0;
-  let lo = 0;
-  let hi = times.length - 1;
-  if (t >= times[hi]) return b.length;
-  while (hi - lo > 1) {
-    const mid = (lo + hi) >> 1;
-    if (times[mid] <= t) lo = mid;
-    else hi = mid;
-  }
-  return Math.min(b.length, (lo + (t - times[lo]) / Math.max(times[hi] - times[lo], 1e-6)) * STEP);
-}
-
-/** The point s metres along the path. */
-function pointAt(b: Built, s: number, out: THREE.Vector2) {
-  const f = Math.min(Math.max(s / STEP, 0), b.line.length - 1);
-  const i = Math.min(Math.floor(f), b.line.length - 2);
-  const a = b.line[i];
-  const c = b.line[i + 1];
-  return out.set(a[0] + (c[0] - a[0]) * (f - i), a[2] + (c[2] - a[2]) * (f - i));
-}
 
 /** The whole fused track as a sheet on the floor that carries the path's distance field. */
 function build(trajectory: Trajectory): Built | null {
@@ -370,6 +347,13 @@ function Path() {
     },
     [built],
   );
+  // (the line itself, for the console's map and its figures)
+  useEffect(() => {
+    demoLook.pathLine = built ? { line: built.line, times: built.times, length: built.length } : null;
+    return () => {
+      demoLook.pathLine = null;
+    };
+  }, [built]);
 
   useFrame(({ camera, size }) => {
     const m = mesh.current;

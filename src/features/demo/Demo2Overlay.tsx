@@ -4,6 +4,7 @@ import { Box, Check, X } from "lucide-react";
 import { formatClock } from "../../lib/format";
 import { demoLook } from "./demoLook";
 import { useLabelObstacle } from "./labelFit";
+import { Demo2Console } from "./Demo2Console";
 import { BEAT, chapterAt, CHAPTERS, clockAt, END_LINES, flashAt, glitchAt, incidentTime, rateAt, REEL, reelAt, scanLinesAt, SEARCH, WALL_RESERVE, wipeAt, wipeLineAt, wipeShown } from "./demo2Script";
 import { easeInOut, easeOut, lerp, span } from "./demoScript";
 import { leadInOpen } from "./leadIn";
@@ -462,6 +463,9 @@ export function Demo2Overlay() {
               </div>
             </div>
           </div>
+
+          {/* the console round the picture: outside the captions' column, over its shades */}
+          <Demo2Console />
 
           {/* end card */}
           <div ref={end} className="absolute inset-0 bg-ink-950/85" style={{ opacity: 0, visibility: "hidden" }}>

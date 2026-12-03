@@ -1,3 +1,5 @@
+import type { PathLine } from "./pathLine";
+
 /**
  * What the demo walkthrough asks of the renderers this frame. Plain mutable fields: the director writes
  * them before the scene's own per-frame work, render code reads them, nothing re-renders.
@@ -30,6 +32,8 @@ export const demoLook = {
    * (s), the longest stop (seconds, and since when), where he came in and where he is last seen.
    */
   pathInfo: { drawn: 0, length: 0, start: 0, end: 0, dwell: 0, dwellFrom: 0, entry: [0, 0, 0] as [number, number, number], exit: [0, 0, 0] as [number, number, number] },
+  /** The path itself, smoothed (Demo 2's console draws it on its map and takes its figures from it); null until it is built. */
+  pathLine: null as PathLine | null,
   /** Labels on the path (entry, stop, exit), in viewport pixels (drawn by the overlay). */
   marks: [0, 1, 2].map(() => ({ on: false, x: 0, y: 0, text: "" })),
   /** 0..1: the cameras' coverage volumes unfold (1 = as the viewer draws them). */
@@ -52,9 +56,11 @@ export const demoLook = {
   bracket: { on: false, lock: 0, x: 0, top: 0, bottom: 0, text: "", sub: "" },
   /**
    * Demo 2: the label on the exit the forecast points at (written by Demo2Scene from the fused track, drawn by
-   * the overlay): where (viewport pixels), what it says, 0..1 how much of it is there.
+   * the overlay): where (viewport pixels), what it says, 0..1 how much of it is there. And the forecast itself,
+   * for the console's map: his speed (m/s) and heading (rad, 0 = +z) over the last half second, and 0..1 how
+   * much of the arrow and of the route to the exit the scene shows.
    */
-  forecast: { exitOn: false, ex: 0, ey: 0, exitText: "", exitAlpha: 0 },
+  forecast: { exitOn: false, ex: 0, ey: 0, exitText: "", exitAlpha: 0, speed: 0, heading: 0, arrow: 0, route: 0 },
   /** Demo time the scene was last set to (recording waits for this to match the requested step). */
   applied: -1,
 };
