@@ -23,6 +23,12 @@ export interface RoomConfig {
    */
   interior: { min: Vec3; max: Vec3 } | null;
   /**
+   * The ceiling's plane in the scan (y, in the GLB's native coordinates), or null if it was not measured.
+   * `interior` is a little taller than the room (its top is set above the ceiling, whose own triangles are
+   * then inside the box), so a floor-to-ceiling height is taken to this plane, not to the box's top.
+   */
+  ceilingY: number | null;
+  /**
    * "unlit": show scan textures exactly as captured (baked lighting) — best for LiDAR scans.
    * "standard": PBR materials lit by scene lights (metalness forced to 0).
    * Materials are cloned at load, the GLB is never modified.
@@ -103,6 +109,9 @@ export const roomConfig: RoomConfig = {
     min: [-0.1, -2.28, -5.25],
     max: [4.7, 0.85, 8.3],
   },
+  // Inside this box's footprint the scan's downward-facing triangles lie at y=0.75 (area-weighted median
+  // 0.754, mean 0.756) and its floor's upward-facing ones at y=-2.26: 3.02 m apart, 3.03 m over the box's floor.
+  ceilingY: 0.753,
   materialMode: "unlit",
   lighting: {
     ambientIntensity: 0.6,

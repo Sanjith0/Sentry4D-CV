@@ -19,6 +19,7 @@ import { useLabelObstacle } from "./labelFit";
 import { leadInOpen } from "./leadIn";
 import { alongAt, PATH_STEP, pointAt } from "./pathLine";
 import { recordingSources } from "./recordingSources";
+import { metres, roomSize } from "./roomSize";
 import { useDemoStore } from "./useDemoStore";
 
 /** The console's tones on its two canvases (the accent is the overlay's cyan-300; amber is the forecast's, as in the scene). */
@@ -576,9 +577,10 @@ export function Demo2Console() {
           triangles += (g.index ? g.index.count : (g.attributes.position?.count ?? 0)) / 3;
         }
       }
-      const size = useViewStore.getState().roomBounds?.size;
+      // (length, width, height: the figures the dimension lines put on the room itself)
+      const size = roomSize();
       const mesh = triangles >= 1e6 ? `${(triangles / 1e6).toFixed(1)}M TRI` : `${Math.round(triangles / 1e3)}K TRI`;
-      const room = size ? `${size[2].toFixed(1)} \u00D7 ${size[0].toFixed(1)} \u00D7 ${size[1].toFixed(1)} M` : "";
+      const room = size ? `${metres(size.length)} \u00D7 ${metres(size.width)} \u00D7 ${metres(size.height)} M` : "";
       if (!triangles) return fit(room ? [`LIDAR SCAN \u00B7 ${room}`, room] : ["LIDAR SCAN"]);
       return fit(room ? [`LIDAR SCAN \u00B7 ${mesh} \u00B7 ${room}`, `LIDAR \u00B7 ${mesh} \u00B7 ${room}`, `${mesh} \u00B7 ${room}`, mesh] : [`LIDAR SCAN \u00B7 ${mesh}`, mesh]);
     };

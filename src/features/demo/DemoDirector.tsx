@@ -536,6 +536,7 @@ export function DemoDirector() {
     demoLook.liveAt = 0;
     demoLook.bracket.on = false;
     demoLook.forecast.exitOn = false;
+    demoLook.dims.on = false;
     demoLook.applied = -1;
     rollIn.current = null;
     last.current = null;

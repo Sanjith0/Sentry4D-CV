@@ -2,14 +2,16 @@ import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { useReplayStore } from "../../store/useReplayStore";
+import { useViewStore } from "../../store/useViewStore";
 import type { CameraId } from "../../types/security";
 import { formatClock } from "../../lib/format";
 import { bakeSubjectPose } from "../reconstruction/avatarBake";
 import { subjectSample } from "../sentry/SceneActors";
 import { recordingSources } from "./recordingSources";
 import { demoLook } from "./demoLook";
-import { FORECAST_HORIZON, forecastAt, ghostAt, GHOST_TIMES, nowAt, RAY_CLEAR, raysAt, stampsAt } from "./demo2Script";
+import { DIMENSION_OFFSET, dimensionLines, dimensionsAt, FORECAST_HORIZON, forecastAt, ghostAt, GHOST_TIMES, nowAt, RAY_CLEAR, raysAt, stampsAt } from "./demo2Script";
 import { CAMERA_ORDER, DEMO_SUBJECT } from "./demoScript";
+import { roomSize } from "./roomSize";
 import { useDemoStore } from "./useDemoStore";
 
 const CYAN = new THREE.Color("#35e0ff");
@@ -340,6 +342,17 @@ function meanPosition(t: number, back: number, out: THREE.Vector3): boolean {
   return true;
 }
 
+/** Where a point of the scene is in the viewport (px), as `out`; false if it is behind the viewpoint. */
+function onScreen(p: THREE.Vector3, camera: THREE.Camera, size: { width: number; height: number }, out: { x: number; y: number }): boolean {
+  point.copy(p).applyMatrix4(camera.matrixWorldInverse);
+  if (point.z > -0.05) return false;
+  point.applyMatrix4(camera.projectionMatrix);
+  out.x = (0.5 + point.x / 2) * size.width;
+  out.y = (0.5 - point.y / 2) * size.height;
+  return true;
+}
+const spot = { x: 0, y: 0 };
+
 function Layers() {
   const rays = useRef<(THREE.Mesh | null)[]>([]);
   const arrow = useRef<THREE.Mesh>(null);
@@ -395,6 +408,43 @@ function Layers() {
     const replay = useReplayStore.getState();
     const T = replay.currentTime;
     const here = live && !demoLook.hideSubject ? subjectSample(DEMO_SUBJECT, T) : null;
+
+    // ---- the room's dimension lines: where they and the edges they measure are in the picture
+    // (a corner of the room's box: see DimensionLine; its top is the ceiling's plane, not the box's)
+    const dims = demoLook.dims;
+    const lines = dimensionLines(size.width / Math.max(size.height, 1));
+    const traced = dimensionsAt(e, lines);
+    const box = useViewStore.getState().roomBounds;
+    const room = live && box && traced.alpha.some((v) => v > 0) ? roomSize() : null;
+    dims.on = false;
+    dims.height = size.height;
+    lines.forEach((l, i) => {
+      const d = dims.lines[i];
+      d.alpha = 0;
+      if (!room || !box || traced.alpha[i] <= 0) return;
+      const corner = (k: number, out: THREE.Vector3) => out.set(k & 1 ? box.max[0] : box.min[0], k & 2 ? box.min[1] + room.height : box.min[1], k & 4 ? box.max[2] : box.min[2]);
+      corner(l.from, a);
+      corner(l.from ^ (1 << l.axis), b);
+      d.value = a.distanceTo(b);
+      d.drawn = traced.drawn[i];
+      d.settle = traced.settle[i];
+      let seen = onScreen(a, camera, size, spot);
+      d.px = spot.x;
+      d.py = spot.y;
+      seen = onScreen(b, camera, size, spot) && seen;
+      d.qx = spot.x;
+      d.qy = spot.y;
+      dir.set(0, 0, 0).setComponent(l.off[0], l.off[1] * DIMENSION_OFFSET);
+      seen = onScreen(a.add(dir), camera, size, spot) && seen;
+      d.ax = spot.x;
+      d.ay = spot.y;
+      seen = onScreen(b.add(dir), camera, size, spot) && seen;
+      d.bx = spot.x;
+      d.by = spot.y;
+      if (!seen) return;
+      d.alpha = traced.alpha[i];
+      dims.on = true;
+    });
 
     // ---- the timeline: his body at moments already played, one after the other
     // (made one a frame, behind the loading card, as soon as his model is there)

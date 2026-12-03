@@ -61,6 +61,19 @@ export const demoLook = {
    * much of the arrow and of the route to the exit the scene shows.
    */
   forecast: { exitOn: false, ex: 0, ey: 0, exitText: "", exitAlpha: 0, speed: 0, heading: 0, arrow: 0, route: 0 },
+  /**
+   * Demo 2: the room's dimension lines (placed by Demo2Scene from the room's box, drawn by Demo2Dimensions), in
+   * viewport pixels. `on`: any of them is there; `height`: the viewport's (their strokes are sized by it). Per
+   * line: `alpha` 0..1, how much of it is there (0 too while an end of it is behind the viewpoint); it runs
+   * from (ax, ay) to (bx, by), beside the edge of the room it measures, whose two ends are at (px, py) and
+   * (qx, qy); `value`: that edge's length (m); `drawn` 0..1: how much of the line is traced; `settle` 1..0:
+   * just after it has arrived.
+   */
+  dims: {
+    on: false,
+    height: 0,
+    lines: [0, 1, 2].map(() => ({ alpha: 0, ax: 0, ay: 0, bx: 0, by: 0, px: 0, py: 0, qx: 0, qy: 0, value: 0, drawn: 0, settle: 0 })),
+  },
   /** Demo time the scene was last set to (recording waits for this to match the requested step). */
   applied: -1,
 };

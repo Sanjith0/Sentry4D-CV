@@ -46,7 +46,9 @@ import {
  *   5.7  TWIN       "The whole room. Scanned to scale."  the viewport rises out of CAM 01 to the whole room
  *                   seen from outside (only the room: what the scan caught beyond its walls is left out) while
  *                   it melts to its LiDAR wireframe; he fades out, time rewinds, the four cameras' coverage
- *                   unfolds, the texture comes back
+ *                   unfolds; a line runs up one corner of the room, along its end and along its far wall,
+ *                   leaving its height, its width and its length behind as a drawing's dimension lines, each
+ *                   with its figure in metres (DIMENSIONS_WIDE); the texture comes back
  *   8.1  TRACK      "Every step. Tracked across cameras."  replay from his entry (1.6x, from 7.5: he is
  *                   already walking when the caption comes) in one shot that goes once round him: down from
  *                   the whole-room view to where CAM 01 hangs, then from one camera's line of sight to the
@@ -594,6 +596,68 @@ export function consoleAt(e: number): ConsoleState {
     search: e < BEAT.reveal ? (e * SEARCH_PACE) % 1 : -1,
     trail: smooth(span(e, WALK_FROM, WALK_FROM + 0.3)),
     viewpoint: e >= BEAT.twin,
+  };
+}
+
+// ---------------------------------------------------------------- dimension lines
+
+/**
+ * The room's three sizes, drawn on it the way a drawing gives them, while the viewport holds the whole room
+ * ("Scanned to scale"): a dimension line beside one edge of the room's box for each, a witness line from
+ * either end of that edge, and its figure in metres half way along (Demo2Dimensions). The sizes are the
+ * scan's own (roomSize): nothing here states one.
+ *
+ * A corner of the box is a number: bit 0 set, its +x side (the orange wall: the far side in the wide view);
+ * bit 1, its top (the ceiling's plane); bit 2, its +z end (the right one in the wide view). A line measures
+ * along `axis` from the corner `from`, and stands DIMENSION_OFFSET metres off that edge along the axis
+ * `off[0]`, towards `off[1]`. The edges are picked from the box's outline as that view sees it, and the lines
+ * stand outside it: beside the room, not across it. `draw`: when the line is traced, from `from` on; `out`:
+ * when it leaves.
+ */
+export interface DimensionLine {
+  axis: 0 | 1 | 2;
+  from: number;
+  off: readonly [0 | 1 | 2, 1 | -1];
+  draw: readonly [number, number];
+  out: readonly [number, number];
+}
+export const DIMENSION_OFFSET = 0.4;
+/**
+ * The wide view (from the window side, the room's long side across): height at its near right corner, width
+ * along its right end, length along the far wall. Traced one after the other they are one stroke: up the
+ * corner, along the end, along the far wall. Not before the flight has the room's right end clear of the
+ * scan's own lines beside it; the far right corner comes out from under the top bar as the width gets there.
+ * They leave as the tracking shot dives in: height and width first, with the room's right end, which goes
+ * out of the picture; the length stays with the far wall a little longer.
+ */
+const DIMENSIONS_WIDE: readonly DimensionLine[] = [
+  { axis: 1, from: 4, off: [2, 1], draw: [BEAT.twin + 0.98, BEAT.twin + 1.22], out: [BEAT.twin + 1.88, BEAT.twin + 2.02] },
+  { axis: 0, from: 6, off: [1, 1], draw: [BEAT.twin + 1.18, BEAT.twin + 1.42], out: [BEAT.twin + 1.9, BEAT.twin + 2.04] },
+  { axis: 2, from: 7, off: [1, 1], draw: [BEAT.twin + 1.38, BEAT.twin + 1.64], out: [BEAT.twin + 2.02, BEAT.twin + 2.18] },
+];
+/**
+ * The tall view (cornerwise): height at the corner nearest the viewer, width and length from the far corner
+ * along the two top edges that meet there. Later than in the wide view: the far ends of those two edges are
+ * in the picture only towards the end of the flight.
+ */
+const DIMENSIONS_TALL: readonly DimensionLine[] = [
+  { axis: 1, from: 0, off: [2, -1], draw: [BEAT.twin + 1.3, BEAT.twin + 1.55], out: [BEAT.twin + 1.92, BEAT.twin + 2.1] },
+  { axis: 0, from: 7, off: [1, 1], draw: [BEAT.twin + 1.45, BEAT.twin + 1.7], out: [BEAT.twin + 1.92, BEAT.twin + 2.1] },
+  { axis: 2, from: 7, off: [1, 1], draw: [BEAT.twin + 1.45, BEAT.twin + 1.8], out: [BEAT.twin + 1.92, BEAT.twin + 2.1] },
+];
+/** A line that has just arrived is marked for this long (s). */
+const DIMENSION_SETTLE = 0.25;
+
+/** The dimension lines of a picture this wide for its height. */
+export const dimensionLines = (aspect: number) => (aspect < 1 ? DIMENSIONS_TALL : DIMENSIONS_WIDE);
+
+/** Per line, 0..1: how much of it is there, how much of it is traced, and 1..0: just after it has arrived. */
+export function dimensionsAt(e: number, lines: readonly DimensionLine[]): { alpha: number[]; drawn: number[]; settle: number[] } {
+  return {
+    alpha: lines.map((l) => (e < l.draw[0] || e >= l.out[1] ? 0 : 1 - smooth(span(e, l.out[0], l.out[1])))),
+    // (fast off its start, slowing into its end: the figure that counts along with it settles on its value)
+    drawn: lines.map((l) => 1 - (1 - span(e, l.draw[0], l.draw[1])) ** 2),
+    settle: lines.map((l) => (e >= l.draw[1] ? 1 - span(e, l.draw[1], l.draw[1] + DIMENSION_SETTLE) : 0)),
   };
 }
 

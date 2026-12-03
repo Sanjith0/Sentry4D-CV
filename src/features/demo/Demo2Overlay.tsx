@@ -5,6 +5,7 @@ import { formatClock } from "../../lib/format";
 import { demoLook } from "./demoLook";
 import { useLabelObstacle } from "./labelFit";
 import { Demo2Console } from "./Demo2Console";
+import { Demo2Dimensions } from "./Demo2Dimensions";
 import { BEAT, chapterAt, CHAPTERS, clockAt, END_LINES, flashAt, glitchAt, incidentTime, rateAt, REEL, reelAt, scanLinesAt, SEARCH, WALL_RESERVE, wipeAt, wipeLineAt, wipeShown } from "./demo2Script";
 import { easeInOut, easeOut, lerp, span } from "./demoScript";
 import { leadInOpen } from "./leadIn";
@@ -90,9 +91,11 @@ function smear(length: number) {
 /**
  * DEMO 2's overlay: one caption per beat in plain words (inside the 4:5-safe column), the brand and the
  * incident's clock, the title bar and its reel, the wipe between recording and 3D view with a label on either
- * side, the tracking bracket, the label on the exit and the end card. Nothing else is written on the picture:
- * what the system does is shown by the picture itself. Everything that moves is written straight to the
- * elements from the demo clock, so a stepped recording and a live run look the same.
+ * side, the tracking bracket, the label on the exit and the end card. Round that, at the picture's edges, the
+ * analysis console (Demo2Console), and on the room while the viewport holds all of it, its dimension lines
+ * (Demo2Dimensions): figures, not sentences, there for whoever looks closer. The captions alone say what the
+ * system does. Everything that moves is written straight to the elements from the demo clock, so a stepped
+ * recording and a live run look the same.
  */
 export function Demo2Overlay() {
   const phase = useDemoStore((s) => s.phase);
@@ -381,6 +384,9 @@ export function Demo2Overlay() {
             <span className={`${DOT} bg-amber-300`} />
             <span ref={exitText} className="text-amber-50 tabular-nums" />
           </div>
+
+          {/* the room's dimension lines: part of the picture, so under the caption's shade and the console's panels */}
+          <Demo2Dimensions />
 
           {/* title bar: its reel turns over the middle of the wall, then it flies to its place over the caption */}
           <div ref={titleBar} className="absolute top-0 left-1/2 z-10 w-[min(88vw,70vh)] origin-top" style={{ display: "none", fontSize: "clamp(13px, min(3vh, 4.3vw), 60px)" }}>
