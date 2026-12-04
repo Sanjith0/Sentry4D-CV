@@ -158,6 +158,12 @@ const WALK_RATE = 1.6;
 const WALK_END_TIME = 12.4;
 const WALK_END = WALK_FROM + (WALK_END_TIME - REWOUND_TIME) / WALK_RATE;
 /**
+ * He is out of the picture: from when he has faded out, while time is wound back under the empty room, until
+ * the replay of his walk in sets off. Nothing shows his track then (the rewind runs back through it at some
+ * sixty times its pace): not the scene, not the console's panels.
+ */
+const subjectOut = (e: number) => e >= SUBJECT_OUT[1] && e < WALK_FROM;
+/**
  * He stands by the table, the chair in his hands, about to lift it. That place is ctx.subject: the free camera
  * paces its way round him by it, the timeline's view holds it and the door.
  */
@@ -392,7 +398,7 @@ export function lookStateAt(e: number): LookState {
     bracket: 0,
     hideTags: true,
     hideTrail: true,
-    hideSubject: e >= SUBJECT_OUT[1] && e < WALK_FROM,
+    hideSubject: subjectOut(e),
     name: null,
   };
   if (e < SUBJECT_OUT[0]) return base;
@@ -591,8 +597,14 @@ export interface ConsoleState {
   found: number[];
   /** 0..1 while the search crosses the recordings (its line crosses the map too), else -1. */
   sweep: number;
-  /** While no camera has him yet: 0..1 over and over, the cameras' bars run to it (a camera's stops as it finds him); else -1. */
+  /**
+   * While the cameras look for him: 0..1 over and over, the bars of those that have nobody run to it (a camera's
+   * stops as it finds him); else -1. Before the lock; and again from the rewind until the tracking shot, where
+   * they find him as he comes in.
+   */
   search: number;
+  /** He is out of the picture (subjectOut): the panels have nobody, whatever his track says of the moments the rewind runs through. */
+  out: boolean;
   /** 0..1: the line he has walked, on the map (from the replay of his walk in on). */
   trail: number;
   /** The viewport is a view of its own (not a recording, nor a camera's): the map marks where it looks from. */
@@ -612,7 +624,8 @@ export function consoleAt(e: number): ConsoleState {
     figures: e >= BEAT.reveal + 1,
     found: [0, 1, 2, 3].map((i) => (e >= BEAT.reveal + 1 ? 1 : easeOut(span(e, BEAT.lock + i * MATCH_STAGGER, BEAT.lock + i * MATCH_STAGGER + 0.35)))),
     sweep: e >= SEARCH.scan[0] && e < SEARCH.scan[1] ? span(e, SEARCH.scan[0], SEARCH.scan[1]) : -1,
-    search: e < BEAT.reveal ? (e * SEARCH_PACE) % 1 : -1,
+    search: e < BEAT.reveal || (e >= REWIND_FROM && e < BEAT.track) ? (e * SEARCH_PACE) % 1 : -1,
+    out: subjectOut(e),
     trail: smooth(span(e, WALK_FROM, WALK_FROM + 0.3)),
     viewpoint: e >= BEAT.twin,
   };

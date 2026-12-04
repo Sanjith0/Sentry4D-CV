@@ -14,7 +14,7 @@ import type { CameraId, RoomBounds } from "../../types/security";
 import { subjectSample } from "../sentry/SceneActors";
 import { demoLook } from "./demoLook";
 import { BEAT, clockAt, consoleAt, type ConsoleState, FORECAST_HORIZON, GHOST_TIMES, ghostAt, incidentTime, rateAt, STAGES, stageAt } from "./demo2Script";
-import { CAMERA_ORDER, DEMO_SUBJECT, span } from "./demoScript";
+import { CAMERA_ORDER, DEMO_SUBJECT, easeOut, span } from "./demoScript";
 import { useLabelObstacle } from "./labelFit";
 import { leadInOpen } from "./leadIn";
 import { alongAt, PATH_STEP, pointAt } from "./pathLine";
@@ -51,6 +51,11 @@ const SEGMENT_M = 0.5;
 /** While a camera has nobody to range, a block of this many segments runs along its bar; each camera's this far behind the one before (share of a run). */
 const SEARCH_BLOCK = 4;
 const SEARCH_LAG = 0.27;
+/**
+ * As he comes into the incident the cameras lock on as they did at the first lock: over this much of it (s;
+ * 0.35 s on screen at the pace his walk in is replayed at) their bars and figures run out to him.
+ */
+const ENTRY_LOCK = 0.56;
 /** The cameras' lines of sight end at his chest, as the scene's do (m over the floor). */
 const CHEST = 1.05;
 /** A camera has him when its recording has his cut-out about the shown moment (recordingSources). */
@@ -92,8 +97,10 @@ interface Frame {
   st: ConsoleState;
   /** Incident time the scene shows. */
   T: number;
-  /** His place on the floor (x, z), or null while he is not tracked. */
+  /** His place on the floor (x, z), or null while there is nobody at the shown moment. */
   at: [number, number] | null;
+  /** Per camera, 0..1: how far it has him ranged (the script's lock, and the lock-on as he comes into the incident). */
+  found: number[];
   /** Per camera: its place and where it looks (x, z; rad on the map), half its horizontal field of view, 0..1 how much it has him. */
   cameras: { x: number; z: number; angle: number; half: number; has: number }[];
   /** Metres he has walked along his path; his speed (m/s) and the way he goes (rad on the map) there. */
@@ -279,7 +286,7 @@ function drawMap(ctx: CanvasRenderingContext2D, cw: number, ch: number, dpr: num
     const py = sy(c.x);
     if (f.at && c.has > 0.02) {
       // (at the lock the line runs out from the camera to him)
-      const run = f.st.found[i];
+      const run = f.found[i];
       ctx.strokeStyle = rgba(CYAN, 0.75 * c.has);
       ctx.beginPath();
       ctx.moveTo(px, py);
@@ -339,10 +346,10 @@ function drawMap(ctx: CanvasRenderingContext2D, cw: number, ch: number, dpr: num
   }
 
   // ---- him: a ring and a dot, a tick the way he goes; at the lock a ring runs out from him
-  if (f.at && f.st.found[0] > 0) {
+  if (f.at && f.found[0] > 0) {
     const px = sx(f.at[1]);
     const py = sy(f.at[0]);
-    const gain = Math.min(1, f.st.found[0] * 2);
+    const gain = Math.min(1, f.found[0] * 2);
     const ping = f.e < BEAT.reveal ? span(f.e, BEAT.lock, BEAT.lock + 0.7) : 1;
     if (ping < 1) {
       ctx.strokeStyle = rgba(CYAN, 0.9 * (1 - ping));
@@ -625,10 +632,15 @@ export function Demo2Console() {
       }
 
       // ---- him and the cameras at the shown moment
-      const sample = subjectSample(DEMO_SUBJECT, T);
+      // (nobody while the script has him out of the picture: the replay is wound back under the empty room then,
+      // and his track read at that pace is figures racing and lamps flashing. Nobody either until he comes into
+      // the incident; from then the cameras lock on, as at the first lock.)
+      const sample = st.out ? null : subjectSample(DEMO_SUBJECT, T);
       const sources = sample ? recordingSources(T) : null;
       const line = demoLook.pathLine;
-      const frame: Frame = { e, st, T, at: sample ? [sample.position[0], sample.position[2]] : null, cameras: [], walked: 0, speed: 0, course: 0 };
+      const entry = !sample ? 0 : line ? easeOut(span(T, line.times[0], line.times[0] + ENTRY_LOCK)) : 1;
+      const found = st.found.map((v) => v * entry);
+      const frame: Frame = { e, st, T, at: sample ? [sample.position[0], sample.position[2]] : null, found, cameras: [], walked: 0, speed: 0, course: 0 };
       const range: number[] = [];
       CAMERA_ORDER.forEach((id: CameraId, i) => {
         const pose = replay.cameraPoses[id];
@@ -639,7 +651,7 @@ export function Demo2Console() {
           // (a pose looks along (-sin yaw, -cos yaw); on the map +z is to the right and +x up)
           angle: Math.atan2(Math.sin(yaw), -Math.cos(yaw)),
           half: Math.atan(Math.tan((pose.fov * Math.PI) / 360) * CCTV_ASPECT),
-          has: (sources?.[id] ?? 0) * st.found[i],
+          has: (sources?.[id] ?? 0) * found[i],
         });
         range.push(sample ? Math.hypot(pose.position[0] - sample.position[0], pose.position[1] - sample.position[1] - CHEST, pose.position[2] - sample.position[2]) : 0);
       });
@@ -661,17 +673,17 @@ export function Demo2Console() {
         cameras.current.style.transform = `translate3d(0, ${(st.rise * 0.9).toFixed(3)}em, 0)`;
         CAMERA_ORDER.forEach((_, i) => {
           const has = frame.cameras[i].has > SEEN;
-          const known = !!sample && st.found[i] > 0;
+          const known = found[i] > 0;
           flag(lamps.current[i], has);
           flag(ranges.current[i], has);
-          text(ranges.current[i], known ? (range[i] * Math.min(1, st.found[i] * 1.4)).toFixed(2) : "\u2014");
+          text(ranges.current[i], known ? (range[i] * Math.min(1, found[i] * 1.4)).toFixed(2) : "\u2014");
           const bar = bars.current[i];
           if (!bar) return;
           // (the range, in segments from the left; or, while this camera has nobody to range, the block that runs along the bar)
-          const searching = st.search >= 0 && st.found[i] <= 0;
+          const searching = st.search >= 0 && found[i] <= 0;
           const head = Math.floor(((st.search + 1 - i * SEARCH_LAG) % 1) * (SEGMENTS + SEARCH_BLOCK));
           const from = searching ? Math.max(0, head - SEARCH_BLOCK) : 0;
-          const to = searching ? Math.min(SEGMENTS, head) : known ? Math.min(SEGMENTS, Math.round((range[i] * st.found[i]) / SEGMENT_M)) : 0;
+          const to = searching ? Math.min(SEGMENTS, head) : known ? Math.min(SEGMENTS, Math.round((range[i] * found[i]) / SEGMENT_M)) : 0;
           // (every segment, every frame: what is lit is read off the elements, so nothing stays lit that this did not light)
           for (let k = 0; k < SEGMENTS; k++) flag(bar.children[k], k >= from && k < to);
           bar.style.opacity = has ? "1" : searching ? "0.7" : "0.45";
@@ -684,7 +696,8 @@ export function Demo2Console() {
       if (personOn && person.current) {
         person.current.style.opacity = st.person.toFixed(3);
         person.current.style.transform = `translate3d(0, ${(st.rise * 0.9).toFixed(3)}em, 0)`;
-        const mode = !locked ? "search" : !sample ? "away" : sample.status === "tracked" ? "tracked" : "estimated";
+        // (nobody at the shown moment: searched for while the cameras look for him, else out of their view)
+        const mode = !locked || (!sample && st.search >= 0) ? "search" : !sample ? "away" : sample.status === "tracked" ? "tracked" : "estimated";
         state(status.current, mode);
         text(statusText.current, mode === "search" ? "SEARCHING" : mode === "away" ? "NOT IN VIEW" : mode === "tracked" ? "TRACKED" : "ESTIMATED");
         if (statusDot.current) statusDot.current.style.opacity = mode === "search" && Math.floor(e * 4) % 2 ? "0.25" : "1";
