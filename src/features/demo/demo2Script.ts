@@ -55,10 +55,12 @@ import {
  *                   next (CAM 01, CAM 02, high over his far side, CAM 03, CAM 04). On a camera's line his
  *                   body is that camera's own picture of him. His path grows behind him, a sight line from
  *                   every camera that sees him at that moment, a forecast arrow ahead; beside it the
- *                   recording of the camera whose line the shot is on, in step. The seconds he stands at the
- *                   table (from 12.75) run through fast while the shot moves in on CAM 04's line
- *  13.95 FREE CAM   "Any angle. Any moment."  half speed: round him from CAM 04's line of sight to CAM 01's as
- *                   he lifts the chair and turns (3D model, X-ray in the wireframe room, 3D + footage)
+ *                   recording of the camera whose line the shot is on, in step. From 12.75 he is at the
+ *                   table; the replay goes on at the same pace while the shot moves in on CAM 04's line
+ *  13.95 FREE CAM   "Any angle. Any moment."  the same shot and the same replay, no cut: round him from
+ *                   CAM 04's line of sight to CAM 01's as he steps from the table to the chair, bends to it,
+ *                   lifts it and turns (3D + footage, X-ray in the wireframe room, 3D + footage); from 16.24
+ *                   the pace eases down to half speed, which it has reached as he stands turned to CAM 01
  *  18.35 PREDICT    "Subject's next move. Predicted."  he walks off; the camera swings out over the window
  *                   wall to a view that holds him and the door and closes in as he nears it: forecast arrow,
  *                   the predicted route, exit and the time to it, from the fused track's position and velocity
@@ -145,19 +147,35 @@ const HELD_TIME = twinTime(REWIND_FROM);
 /** Just before any camera has seen him. */
 const REWOUND_TIME = 4.0;
 /**
- * The walk in, replayed at WALK_RATE up to where he slows at the table. It sets off a little before the track
- * beat (he comes in through the door under the whole-room view, the caption follows): that, and a pace a
- * little under the earlier 1.8, is the time the tracking shot has for its turn round him.
+ * The replay from his entry, at WALK_RATE. It sets off a little before the track beat (he comes in through the
+ * door under the whole-room view, the caption follows): that, and a pace a little under the earlier 1.8, is
+ * the time the tracking shot has for its turn round him. At WALK_END he has reached the table (WALK_END_TIME)
+ * and the tracking shot's marks leave; the replay itself goes on, at the same pace, into the free camera's
+ * shot: he reaches over the table, steps to the chair and bends to it.
  */
 const WALK_FROM = BEAT.track - 0.6;
 const WALK_RATE = 1.6;
 const WALK_END_TIME = 12.4;
 const WALK_END = WALK_FROM + (WALK_END_TIME - REWOUND_TIME) / WALK_RATE;
-/** Free camera: from here (standing at the table, the chair in his hands), at FREE_RATE. */
+/**
+ * He stands by the table, the chair in his hands, about to lift it. That place is ctx.subject: the free camera
+ * paces its way round him by it, the timeline's view holds it and the door.
+ */
 export const FREEZE_TIME = 18.0;
+/**
+ * The free camera's shot ends in slow motion (FREE_RATE), at the predict beat, on PREDICT_TIME: he has the
+ * chair up and has turned to CAM 01. The pace eases down to it from SLOW_FROM on (smoothstep: its mean over
+ * that span is the mean of the two paces), and SLOW_FROM is where that brings the predict beat to exactly
+ * that moment (demo time 16.24). So he lifts the chair as the pace falls, and no second of the recording is
+ * left out or run through fast on the way there. (An earlier cut ran the 5.6 s from the table to the lift
+ * through in 1.2 s, as if he stood still for them. He does not: his arms and his body jumped, at up to 6.5
+ * times a recording that has 15 poses and frames a second.)
+ */
 const FREE_RATE = 0.5;
+const PREDICT_TIME = 20.2;
+const SLOW_MEAN = (WALK_RATE + FREE_RATE) / 2;
+const SLOW_FROM = (PREDICT_TIME - REWOUND_TIME + WALK_RATE * WALK_FROM - SLOW_MEAN * BEAT.predict) / (WALK_RATE - SLOW_MEAN);
 /** From the predict beat the pace eases up to END_RATE. */
-const PREDICT_TIME = FREEZE_TIME + FREE_RATE * (BEAT.predict - BEAT.free);
 const END_RATE = 0.58;
 const END_EASE = 0.8;
 /** In the timeline he slows once more (to TIMELINE_RATE), so he stays in the gap between two of his earlier selves. */
@@ -169,16 +187,15 @@ const eased = (x: number) => {
   return x <= 0 ? 0 : END_EASE * (u * u * u - (u * u * u * u) / 2) + Math.max(x - END_EASE, 0);
 };
 
-/** Incident time and rate through the dwell (cubic Hermite, the neighbours' rates at both ends). */
-function dwellAt(e: number): { t: number; rate: number } {
-  const L = BEAT.free - WALK_END;
-  const u = clamp01((e - WALK_END) / L);
-  const u2 = u * u;
-  const u3 = u2 * u;
-  const dp = FREEZE_TIME - WALK_END_TIME;
-  const t = WALK_END_TIME + (u3 - 2 * u2 + u) * L * WALK_RATE + (-2 * u3 + 3 * u2) * dp + (u3 - u2) * L * FREE_RATE;
-  const rate = (3 * u2 - 4 * u + 1) * WALK_RATE + ((-6 * u2 + 6 * u) * dp) / L + (3 * u2 - 2 * u) * FREE_RATE;
-  return { t, rate };
+/** Pace and incident time from SLOW_FROM to the predict beat: WALK_RATE eased down to FREE_RATE, and its integral. */
+function slowAt(e: number): { t: number; rate: number } {
+  const L = BEAT.predict - SLOW_FROM;
+  const u = clamp01((e - SLOW_FROM) / L);
+  const u3 = u * u * u;
+  return {
+    t: REWOUND_TIME + WALK_RATE * (SLOW_FROM - WALK_FROM) + L * (WALK_RATE * u - (WALK_RATE - FREE_RATE) * (u3 - (u3 * u) / 2)),
+    rate: lerp(WALK_RATE, FREE_RATE, smooth(u)),
+  };
 }
 const endRate = (e: number) =>
   lerp(FREE_RATE, END_RATE, smooth(span(e, BEAT.predict, BEAT.predict + END_EASE))) +
@@ -193,9 +210,8 @@ export function incidentTime(e: number): number {
   if (e < BEAT.twin) return DEMO_START_TIME + Math.max(e - BEAT.wall, 0);
   if (e < REWIND_FROM) return twinTime(e);
   if (e < WALK_FROM) return lerp(HELD_TIME, REWOUND_TIME, easeInOut(span(e, REWIND_FROM, WALK_FROM)));
-  if (e < WALK_END) return REWOUND_TIME + WALK_RATE * (e - WALK_FROM);
-  if (e < BEAT.free) return dwellAt(e).t;
-  if (e < BEAT.predict) return FREEZE_TIME + FREE_RATE * (e - BEAT.free);
+  if (e < SLOW_FROM) return REWOUND_TIME + WALK_RATE * (e - WALK_FROM);
+  if (e < BEAT.predict) return slowAt(e).t;
   const x = e - BEAT.predict;
   return PREDICT_TIME + FREE_RATE * x + (END_RATE - FREE_RATE) * eased(x) + (TIMELINE_RATE - END_RATE) * eased(e - TIMELINE_SLOW);
 }
@@ -220,9 +236,8 @@ export function rateAt(e: number): number {
   if (e < BEAT.twin) return 1;
   if (e < REWIND_FROM) return 1 - (1 - TWIN_RATE) * smooth(span(e, BEAT.twin, BEAT.twin + TWIN_EASE));
   if (e < WALK_FROM) return (REWOUND_TIME - HELD_TIME) / (WALK_FROM - REWIND_FROM);
-  if (e < WALK_END) return WALK_RATE;
-  if (e < BEAT.free) return dwellAt(e).rate;
-  if (e < BEAT.predict) return FREE_RATE;
+  if (e < SLOW_FROM) return WALK_RATE;
+  if (e < BEAT.predict) return slowAt(e).rate;
   return endRate(e);
 }
 
@@ -355,9 +370,12 @@ export function forecastAt(e: number): { arrow: number; exit: number } {
 
 // ---------------------------------------------------------------- subject look
 
-/** The free camera's looks (the viewer's own modes: 3D model, X-ray, 3D + footage). */
+/**
+ * The free camera's looks. It arrives in the tracking shot's (3D + footage: his body carries the cameras' own
+ * pixels) and keeps it, so that nothing about him changes as the caption does. Then, each from `at` on, two
+ * more of the viewer's own modes: X-ray, and 3D + footage again under the tracking bracket.
+ */
 export const FREEZE_LOOKS: { name: DemoLookName; at: number }[] = [
-  { name: "texture", at: BEAT.free },
   { name: "xray", at: BEAT.free + 1.2 },
   { name: "footage", at: BEAT.free + 3.3 },
 ];
@@ -380,10 +398,11 @@ export function lookStateAt(e: number): LookState {
   if (e < SUBJECT_OUT[0]) return base;
   // rewind: he turns to the hologram as the viewport pulls out, and is gone
   if (e < SUBJECT_OUT[1]) return { ...base, mode: "model", hologram: smooth(span(e, SUBJECT_OUT[0], SUBJECT_OUT[1])), hideBody: e > SUBJECT_OUT[1] - 0.06, holoStyle: 1 };
-  // the walk in and the stop: 3D + footage. His body carries the pixels of the cameras that see him, and the
-  // tracking shot goes from one of their lines of sight to the next (see trackCamera)
-  if (e < BEAT.free) return base;
-  if (e < look("xray")) return { ...base, mode: "model", name: "texture" };
+  // the walk in, the table and the chair, on into the free camera's shot: 3D + footage. His body carries the
+  // pixels of the cameras that see him, and the tracking shot goes from one of their lines of sight to the
+  // next (see trackCamera). (Not the 3D-model look in between: its one texture, fused over the whole clip, is
+  // soft, and coming from the cameras' own pixels he would turn blurry in the middle of the shot.)
+  if (e < look("xray")) return base;
   if (e < look("footage")) return { ...base, xray: true, hologram: 1, hideBody: true, holoStyle: 1, holoBand: lerp(-0.25, 2.1, span(e, look("xray"), look("footage") - 0.1)), name: "xray" };
   // on CAM 01's line of sight the body carries that camera's own pixels; the tracking bracket closes on him
   if (e < BEAT.predict) return { ...base, name: "footage", bracket: easeOut(span(e, look("footage") + 0.15, look("footage") + 0.5)) * (1 - span(e, BEAT.predict - 0.25, BEAT.predict)) };
@@ -695,16 +714,15 @@ export function chapterAt(e: number): number {
   return i;
 }
 
-/** Brief white flashes at the cuts (0..1). */
+/** Brief white flashes at the cuts (0..1). None at the free camera's beat: shot and replay run on through it. */
 export function flashAt(e: number): number {
   const pulse = (at: number, len: number, gain: number) => (e >= at && e < at + len ? gain * (1 - (e - at) / len) : 0);
   return Math.max(
     pulse(BEAT.lock, 0.2, 0.25),
     pulse(BEAT.twin, 0.26, 0.3),
     pulse(BEAT.stats + 0.1, 0.24, 0.25),
-    pulse(BEAT.free, 0.24, 0.35),
     pulse(BEAT.predict, 0.24, 0.3),
-    ...FREEZE_LOOKS.slice(1).map((l) => pulse(l.at, 0.16, 0.2)),
+    ...FREEZE_LOOKS.map((l) => pulse(l.at, 0.16, 0.2)),
   );
 }
 
