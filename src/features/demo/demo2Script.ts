@@ -59,7 +59,7 @@ import {
  *                   table; the replay goes on at the same pace while the shot moves in on CAM 04's line
  *  13.95 FREE CAM   "Any angle. Any moment."  the same shot and the same replay, no cut: round him from
  *                   CAM 04's line of sight to CAM 01's as he steps from the table to the chair, bends to it,
- *                   lifts it and turns (3D + footage, the same in the wireframe room, X-ray there, 3D + footage); from 16.24
+ *                   lifts it and turns (the room in its wireframe; he flips between 3D + footage and X-ray: FREE_XRAY); from 16.24
  *                   the pace eases down to half speed, which it has reached as he stands turned to CAM 01
  *  18.35 PREDICT    "Subject's next move. Predicted."  he walks off; the camera swings out over the window
  *                   wall to a view that holds him and the door and closes in as he nears it: forecast arrow,
@@ -259,14 +259,11 @@ const RISE = [WALK_FROM, WALK_FROM + 1.1] as const;
 /** The timeline: the camera's way back out to the whole room, and the room's texture dissolving on the way. */
 const TIMELINE = { cam: [BEAT.stats - 0.2, BEAT.stats + 1.0], wire: [BEAT.stats + 0.1, BEAT.stats + 0.7] } as const;
 /**
- * Free camera: the room turns to its wireframe first, while he keeps his footage look (the textured him in the
- * wireframe room, as the shot goes round him); then he turns to the X-ray look too (FREEZE_LOOKS). The room's
- * texture comes back as that look goes. The wireframe is there as the free camera sets off: the shot is still
- * on CAM 04's line of sight then, where his body is that camera's own picture of him (an observed view), and
- * it is from there that the textured him is seen in the wireframe room, before the shot has gone far round
- * him to sides the cameras see less of.
+ * Free camera: the room is in its wireframe while the shot goes round him (he flips between his footage look
+ * and the X-ray look on the way: FREE_XRAY). It is there as the free camera sets off, still on CAM 04's line
+ * of sight; its texture comes back as the shot settles onto CAM 01's line, its last.
  */
-const XRAY = { in: [BEAT.free - 0.5, BEAT.free + 0.05], out: [BEAT.free + 3.1, BEAT.free + 3.7] } as const;
+const XRAY = { in: [BEAT.free - 0.5, BEAT.free + 0.05], out: [BEAT.free + 3.5, BEAT.free + 4.05] } as const;
 
 export function buildAt(e: number, floorY: number, topY: number): BuildState {
   const y0 = floorY - 0.16;
@@ -384,16 +381,24 @@ export function forecastAt(e: number): { arrow: number; exit: number } {
 // ---------------------------------------------------------------- subject look
 
 /**
- * The free camera's looks. It arrives in the tracking shot's (3D + footage: his body carries the cameras' own
- * pixels) and keeps it, so that nothing about him changes as the caption does. Then, each from `at` on, two
- * more of the viewer's own modes: X-ray, and 3D + footage again under the tracking bracket. The X-ray look
- * waits until the room has stood in its wireframe round the textured him for a good second (XRAY).
+ * The free camera's looks. Its shot goes round him from CAM 04's line of sight to CAM 01's. Near either line
+ * his body carries that camera's own pixels (3D + footage, an observed view); round the window side between
+ * them, which no camera looks at, he is the X-ray look. On each of the two lines he also flips to the X-ray
+ * look and back once, so the two looks are seen from the same place: footage, X-ray, footage near CAM 04's
+ * line; X-ray on the way round; footage, X-ray, footage near CAM 01's. FREE_XRAY: the spans of the X-ray look,
+ * in seconds from the beat. Every footage span lies within some 13 degrees of a camera's line.
  */
-export const FREEZE_LOOKS: { name: DemoLookName; at: number }[] = [
-  { name: "xray", at: BEAT.free + 1.2 },
-  { name: "footage", at: BEAT.free + 3.3 },
+const FREE_XRAY: readonly (readonly [number, number])[] = [
+  [0.35, 0.7],
+  [1.15, 3.25],
+  [3.6, 3.85],
 ];
-const look = (name: DemoLookName) => FREEZE_LOOKS.find((l) => l.name === name)!.at;
+export const FREEZE_LOOKS: { name: DemoLookName; at: number }[] = FREE_XRAY.flatMap(([a, b]) => [
+  { name: "xray" as const, at: BEAT.free + a },
+  { name: "footage" as const, at: BEAT.free + b },
+]);
+/** The tracking bracket closes on him from here: the first footage look near CAM 01's line (it stays through the flip there). */
+const BRACKET_FROM = BEAT.free + FREE_XRAY[1][1];
 
 export function lookStateAt(e: number): LookState {
   const base: LookState = {
@@ -416,10 +421,16 @@ export function lookStateAt(e: number): LookState {
   // pixels of the cameras that see him, and the tracking shot goes from one of their lines of sight to the
   // next (see trackCamera). (Not the 3D-model look in between: its one texture, fused over the whole clip, is
   // soft, and coming from the cameras' own pixels he would turn blurry in the middle of the shot.)
-  if (e < look("xray")) return base;
-  if (e < look("footage")) return { ...base, xray: true, hologram: 1, hideBody: true, holoStyle: 1, holoBand: lerp(-0.25, 2.1, span(e, look("xray"), look("footage") - 0.1)), name: "xray" };
-  // on CAM 01's line of sight the body carries that camera's own pixels; the tracking bracket closes on him
-  if (e < BEAT.predict) return { ...base, name: "footage", bracket: easeOut(span(e, look("footage") + 0.15, look("footage") + 0.5)) * (1 - span(e, BEAT.predict - 0.25, BEAT.predict)) };
+  if (e < BEAT.free) return base;
+  if (e < BEAT.predict) {
+    const bracket = easeOut(span(e, BRACKET_FROM + 0.15, BRACKET_FROM + 0.5)) * (1 - span(e, BEAT.predict - 0.25, BEAT.predict));
+    // the X-ray look (its bright band runs up him once in each span)
+    for (const [a, b] of FREE_XRAY) {
+      if (e >= BEAT.free + a && e < BEAT.free + b) return { ...base, xray: true, hologram: 1, hideBody: true, holoStyle: 1, holoBand: lerp(-0.25, 2.1, span(e, BEAT.free + a, BEAT.free + b - 0.1)), name: "xray", bracket };
+    }
+    // near a camera's line of sight the body carries that camera's own pixels
+    return { ...base, name: e < BEAT.free + FREE_XRAY[0][0] ? null : "footage", bracket };
+  }
   if (e < BEAT.stats + 0.1) return base;
   // the timeline: the real, textured him in a white outline, among the cyan holograms of where he has been
   return { ...base, mode: "model", hologram: NOW_GLOW * smooth(span(e, BEAT.stats + 0.1, BEAT.stats + 0.5)), holoStyle: 1, holoWhite: 1 };
