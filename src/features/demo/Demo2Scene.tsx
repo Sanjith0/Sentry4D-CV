@@ -178,11 +178,14 @@ function makeGhost(t: number): Ghost | null {
  * to a point on his body as it is posed now and goes out as it lands; the body's own dots come up there
  * (AvatarLayer's DOTS_FINISH).
  *
- * Spray dots (aKind 1): every camera also sprays a cone of rays round him, in DOT_ROWS rows of DOT_COLS, row
- * after row from the top down. A ray that would hit him is left out (aKind 2: the body dots are those). The
- * others miss him, fly on and land on the first surface of the room's scan they meet (castSpray: the floor,
- * the furniture, the walls), and stay there: a point cloud in rows, with his shadow in it. A ray that meets
- * nothing of the room, or leaves it through the glass, is left out too. They are drawn after the room and before him (uSpray 1: the spray's
+ * Spray dots (aKind 1): every camera also sprays the floor round him. Its rays are aimed at a lattice of
+ * DOT_ROWS by DOT_COLS points on the floor about his feet, out to DOT_REACH metres, drawn together towards
+ * its middle (DOT_GATHER): most of them land at his feet, fewer and fewer further out. Each lands on the first
+ * surface of the room's scan it meets on its way there (castSpray: the floor, or the furniture standing near
+ * him), and stays: a point cloud that is densest about him, with his shadow in it. All four cameras are aimed
+ * the same way, at the same place (their lattices are a part of a cell apart, so their dots lie between one
+ * another's), and their dots set off all at once, in no order. A ray that would hit him is left out (aKind
+ * 2: the body dots are those), and so is one that meets nothing of the room or leaves it through the glass. They are drawn after the room and before him (uSpray 1: the spray's
  * dots alone, not tested against the room's depth, whose scanned floor is uneven), so he covers those that
  * land behind him; the body dots are drawn over everything (uSpray 0).
  *
@@ -190,18 +193,22 @@ function makeGhost(t: number): Ghost | null {
  * progress (counted on past 1); uTail: how much of the landed cloud is left.
  */
 const DOT_BODY = 7000;
-const DOT_ROWS = 120;
-const DOT_COLS = 150;
+const DOT_ROWS = 134;
+const DOT_COLS = 134;
 const DOT_COUNT = DOT_BODY + CAMERA_ORDER.length * DOT_ROWS * DOT_COLS;
-/** Half the spray's cone, across and up (rad). */
-const DOT_CONE = [0.36, 0.26] as const;
+/** The spray's lattice on the floor reaches this far from his feet (m), each way. */
+const DOT_REACH = 3.0;
+/** How much the lattice is drawn together towards his feet (1: even; 2: a point's distance goes with the square of its place in the lattice). */
+const DOT_GATHER = 1.9;
 /** A ray passing his axis nearer than this (m), below his head, is taken to hit him. */
 const DOT_BODY_RADIUS = 0.3;
+/** ...and he is taken to be this tall (m): he is bent over the chair while he is scanned. */
+const DOT_BODY_HEIGHT = 1.6;
 /**
- * Of the build's progress: body dots set off over the first `launch`, the spray's rows over `sweep`; a flight
+ * Of the build's progress: body dots set off over the first `launch`, the spray's over `sweep`; a flight
  * takes `flight`.
  */
-const DOT_TIMING = { launch: 0.34, sweep: 0.95, flight: 0.24 } as const;
+const DOT_TIMING = { launch: 0.34, sweep: 0.5, flight: 0.24 } as const;
 const dotVertex = /* glsl */ `
   attribute vec3 aSrc;
   attribute float aSeed;
@@ -236,9 +243,6 @@ const dotFragment = /* glsl */ `
 const dotShared = { uColor: { value: CYAN }, uP: { value: 0 }, uSize: { value: 2.4 }, uTail: { value: 1 } };
 const dotUniforms = { ...dotShared, uSpray: { value: 0 } };
 const sprayUniforms = { ...dotShared, uSpray: { value: 1 } };
-const sprayAim = new THREE.Vector3();
-const sprayRight = new THREE.Vector3();
-const sprayUp = new THREE.Vector3();
 const sprayRay = new THREE.Ray();
 const sprayLocal = new THREE.Ray();
 const sprayHit = new THREE.Vector3();
@@ -277,23 +281,25 @@ function castSpray(geometry: THREE.BufferGeometry, cameras: readonly (readonly n
   const [hx, hy, hz] = feet;
   const glass = roomConfig.windowWall.glassX;
   let i = DOT_BODY;
-  for (const o of cameras) {
-    sprayAim.set(hx - o[0], hy + 1.0 - o[1], hz - o[2]).normalize();
-    sprayRight.crossVectors(sprayAim, UP).normalize();
-    sprayUp.crossVectors(sprayRight, sprayAim);
+  // a place in the lattice (-1..1) as metres from his feet: drawn together towards them
+  const gather = (a: number) => Math.sign(a) * Math.pow(Math.abs(a), DOT_GATHER) * DOT_REACH;
+  cameras.forEach((o, c) => {
     sprayRay.origin.set(o[0], o[1], o[2]);
+    // (this camera's lattice, a part of a cell off the others')
+    const ox = ((c % 2) + 0.25) / 2;
+    const oz = (Math.floor(c / 2) + 0.25) / 2;
     for (let row = 0; row < DOT_ROWS; row++) {
-      const ty = Math.tan((0.5 - row / (DOT_ROWS - 1)) * 2 * DOT_CONE[1]);
+      const fz = hz + gather(((row + oz) / DOT_ROWS) * 2 - 1);
       for (let col = 0; col < DOT_COLS; col++, i++) {
-        const tx = Math.tan((col / (DOT_COLS - 1) - 0.5) * 2 * DOT_CONE[0]);
-        const d = sprayRay.direction.copy(sprayAim).addScaledVector(sprayRight, tx).addScaledVector(sprayUp, ty).normalize();
+        const fx = hx + gather(((col + ox) / DOT_COLS) * 2 - 1);
+        const d = sprayRay.direction.set(fx - o[0], hy - o[1], fz - o[2]).normalize();
         src.setXYZ(i, o[0], o[1], o[2]);
         kind.setX(i, 2);
         // does it pass his axis close by, below his head? then it hits him: left to the body dots
         const flat = d.x * d.x + d.z * d.z;
         const near = flat > 1e-6 ? ((hx - o[0]) * d.x + (hz - o[2]) * d.z) / flat : 0;
         const py = o[1] + d.y * near;
-        if (near > 0 && Math.hypot(o[0] + d.x * near - hx, o[2] + d.z * near - hz) < DOT_BODY_RADIUS && py > hy && py < hy + 1.85) continue;
+        if (near > 0 && Math.hypot(o[0] + d.x * near - hx, o[2] + d.z * near - hz) < DOT_BODY_RADIUS && py > hy && py < hy + DOT_BODY_HEIGHT) continue;
         // the first surface of the scan it meets
         let reach = Infinity;
         for (const { tree, world, inverse } of scan) {
@@ -315,7 +321,7 @@ function castSpray(geometry: THREE.BufferGeometry, cameras: readonly (readonly n
         kind.setX(i, 1);
       }
     }
-  }
+  });
   target.needsUpdate = true;
   src.needsUpdate = true;
   kind.needsUpdate = true;
@@ -551,11 +557,7 @@ function Layers() {
         const seed = new Float32Array(DOT_COUNT);
         const scatter = (i: number) => Math.abs((Math.sin(i * 12.9898) * 43758.5453) % 1);
         for (let i = 0; i < DOT_BODY; i++) seed[i] = scatter(i);
-        // the spray: row after row from the top down, the dots of a row a little apart in time
-        for (let i = DOT_BODY; i < DOT_COUNT; i++) {
-          const row = Math.floor(((i - DOT_BODY) % (DOT_ROWS * DOT_COLS)) / DOT_COLS);
-          seed[i] = (row + scatter(i)) / DOT_ROWS;
-        }
+        for (let i = DOT_BODY; i < DOT_COUNT; i++) seed[i] = scatter(i * 1.37 + 0.5);
         g.setAttribute("aSeed", new THREE.BufferAttribute(seed, 1));
         return g;
       })(),
