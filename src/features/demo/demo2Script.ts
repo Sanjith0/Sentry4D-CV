@@ -252,8 +252,12 @@ const NONE = -1e6;
 const WIRE_DIM = 0.5;
 /** ...and under the timeline's bodies. */
 const TIMELINE_DIM = 0.3;
-/** The texture is back (rising behind the replay's first steps, before the tracking shot is down in the room) over this span. */
-const RISE = [WALK_FROM, WALK_FROM + 1.1] as const;
+/**
+ * The texture comes back, rising from the floor behind the replay's first steps, over this span: nearly all of
+ * the tracking shot's way down into the room (SPIN_E), so the room is rebuilt round him as he walks in and the
+ * shot arrives in it as it is whole.
+ */
+const RISE = [WALK_FROM, WALK_FROM + 1.9] as const;
 /** The timeline: the camera's way back out to the whole room, and the room's texture dissolving on the way. */
 const TIMELINE = { cam: [BEAT.stats - 0.2, BEAT.stats + 1.0], wire: [BEAT.stats + 0.1, BEAT.stats + 0.7] } as const;
 /**
