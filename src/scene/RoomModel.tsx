@@ -62,6 +62,43 @@ interface RoomModelProps {
 }
 
 /**
+ * The scan has the room's floor a few centimetres uneven, and in places it dips well below it (up to some
+ * 30 cm: patches the scanner placed too low; the real floor is level). Such a patch reads as a hole in the
+ * floor, and wherever the room is drawn by height (the wireframe build and its texture front, which rise from
+ * the floor) it turns up before the floor around it does. Inside the room's box, every vertex below the
+ * floor's plane (the box's underside, y = 0 in the room's frame) is therefore lifted onto it.
+ * The loaded GLB's geometry is shared with the loader's cache and is not touched: a mesh that needs lifting
+ * gets its own copy of its positions.
+ */
+function levelFloor(root: THREE.Object3D, box: THREE.Box3) {
+  const p = new THREE.Vector3();
+  const inverse = new THREE.Matrix4();
+  let lifted = 0;
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    const source = mesh.isMesh ? (mesh.geometry.getAttribute("position") as THREE.BufferAttribute | undefined) : undefined;
+    if (!source) return;
+    let own: THREE.BufferAttribute | null = null;
+    inverse.copy(mesh.matrixWorld).invert();
+    for (let i = 0; i < source.count; i++) {
+      p.fromBufferAttribute(source, i).applyMatrix4(mesh.matrixWorld);
+      if (p.y >= box.min.y || p.x < box.min.x || p.x > box.max.x || p.z < box.min.z || p.z > box.max.z) continue;
+      if (!own) {
+        mesh.geometry = mesh.geometry.clone();
+        own = (source.clone() as THREE.BufferAttribute);
+        mesh.geometry.setAttribute("position", own);
+      }
+      p.y = box.min.y;
+      p.applyMatrix4(inverse);
+      own.setXYZ(i, p.x, p.y, p.z);
+      lifted++;
+    }
+    if (own) mesh.geometry.computeBoundingSphere();
+  });
+  if (lifted) console.info(`[Sentry3D] floor levelled: ${lifted} scan vertices below it lifted onto its plane`);
+}
+
+/**
  * Loads the Polycam scan, preserving textures and real-world scale.
  * The source GLB/cache is never mutated: we clone the scene graph and materials.
  */
@@ -117,6 +154,7 @@ export function RoomModel({ url = roomConfig.url, config = roomConfig, onLoaded 
     outer.updateMatrixWorld(true);
     const box = roomBox.clone().translate(offset);
     const scan = boundsFromBox(scanBox.clone().translate(offset));
+    levelFloor(root, box);
     console.info(`[Sentry3D] full scan extent incl. outside geometry: ${scan.size.map((v) => v.toFixed(2)).join(" × ")} m`);
     // Wireframe twin for the page-load build reveal (shares geometry; only mounted while it plays).
     const wireMaterial = makeBuildWireMaterial(ceilingPlanes);
