@@ -293,7 +293,7 @@ export const ceilingShown = (e: number, _cutY: number, _wireY: number) => e < BE
  * cells come in under it); the forecast's view goes back out over it.
  */
 export const glassWithFrames = true;
-const WALL_UP = [BEAT.track + 1.35, BEAT.track + 1.85] as const;
+const WALL_UP = [BEAT.track + 1.85, BEAT.track + 2.35] as const;
 export const windowFramesAt = (e: number) =>
   e < WALL_UP[0] ? 1 - smooth(span(e, BEAT.twin + 0.5, BEAT.twin + 1.1)) : 1 - smooth(span(e, BEAT.predict - 0.15, BEAT.predict + 0.35));
 export const windowRiseAt = (e: number, floorY: number, topY: number) =>
@@ -921,24 +921,25 @@ function freeCamera(w: number, ctx: DemoContext): DemoCam {
  * and lands on that camera's line of sight behind him, slides along the door end onto CAM 02's, rises over
  * his left side and overtakes him, comes down in front of him onto CAM 03's and settles onto CAM 04's as he
  * reaches the table. No stop on the way: it slows where a camera looks and never stands still. The way down to
- * CAM 01's line is taken at an even pace (an earlier cut covered most of it in half a second, a lurch).
+ * CAM 01's line is taken at an even pace and takes two seconds (an earlier cut covered most of it in half a
+ * second, a lurch); the time comes off the rest of the way round, a little off each leg.
  */
 const SPIN_E = [
   BEAT.track - 0.55,
-  BEAT.track - 0.35,
-  BEAT.track - 0.1,
-  BEAT.track + 0.15,
-  BEAT.track + 0.55,
-  BEAT.track + 0.95,
-  BEAT.track + 1.35,
-  BEAT.track + 2.15,
-  BEAT.track + 2.4,
-  BEAT.track + 3.35,
-  BEAT.track + 4.3,
+  BEAT.track - 0.3,
+  BEAT.track + 0.05,
+  BEAT.track + 0.5,
+  BEAT.track + 1.0,
+  BEAT.track + 1.45,
+  BEAT.track + 1.8,
+  BEAT.track + 2.5,
+  BEAT.track + 2.7,
+  BEAT.track + 3.5,
+  BEAT.track + 4.35,
   BEAT.track + 5.0,
   BEAT.free,
 ] as const;
-const SPIN_U = [0, 0.12, 0.65, 1.3, 2.3, 2.94, 3.07, 3.93, 4.07, 5, 6, 6.93, 7] as const;
+const SPIN_U = [0, 0.1, 0.6, 1.4, 2.3, 2.94, 3.07, 3.93, 4.07, 5, 6, 6.93, 7] as const;
 /** Metres from him on the lines of sight of CAM 01 .. CAM 04 (never nearer a lens than SPIN_CLEAR, nor the door-end wall than SPIN_DOOR). */
 const SPIN_D = { cam1: 3.0, cam2: 3.8, cam3: 4.4, cam4: 4.3 } as const;
 const SPIN_CLEAR = 0.3;
