@@ -271,11 +271,13 @@ export function buildAt(e: number, floorY: number, topY: number): BuildState {
   if (e < BEAT.twin) return { ...at(ALL, ALL, 0), sweep: wireWakeAt(e) };
   // the texture dissolves from the ceiling down as the viewport leaves CAM 01: the LiDAR wireframe is left
   if (e < RISE[0]) return at(e < BEAT.twin + 1.2 ? lerp(y1, y0, easeInOut(span(e, BEAT.twin, BEAT.twin + 1.2))) : NONE, ALL, 1, WIRE_DIM);
-  if (e < RISE[1]) return at(lerp(y0, y1, easeInOut(span(e, RISE[0], RISE[1]))), ALL, 0, WIRE_DIM);
+  // (the wireframe keeps its look, wireMode 1, while the texture rises through it: it is covered from the floor
+  // up, not dimmed all at once as the rise sets off; and a carried object stays a wireframe until the texture reaches it)
+  if (e < RISE[1]) return at(lerp(y0, y1, easeInOut(span(e, RISE[0], RISE[1]))), ALL, 1, WIRE_DIM);
   if (e < XRAY.in[0]) return at(ALL, ALL, 0);
   if (e < XRAY.in[1]) return at(lerp(y1, y0, easeInOut(span(e, XRAY.in[0], XRAY.in[1]))), ALL, 1, WIRE_DIM);
   if (e < XRAY.out[0]) return at(NONE, ALL, 1, WIRE_DIM);
-  if (e < XRAY.out[1]) return at(lerp(y0, y1, easeInOut(span(e, XRAY.out[0], XRAY.out[1]))), ALL, 0, WIRE_DIM);
+  if (e < XRAY.out[1]) return at(lerp(y0, y1, easeInOut(span(e, XRAY.out[0], XRAY.out[1]))), ALL, 1, WIRE_DIM);
   if (e < TIMELINE.wire[0]) return at(ALL, ALL, 0);
   // the timeline: the wireframe twin again, under his body at moments along the track
   return at(e < TIMELINE.wire[1] ? lerp(y1, y0, easeInOut(span(e, TIMELINE.wire[0], TIMELINE.wire[1]))) : NONE, ALL, 1, lerp(WIRE_DIM, TIMELINE_DIM, span(e, TIMELINE.wire[0], TIMELINE.wire[1])));
