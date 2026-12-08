@@ -394,7 +394,7 @@ export function forecastAt(e: number): { arrow: number; exit: number } {
  *     comes back and the tracking bracket closes on him (`bracket`).
  * No cut between two looks: the X-ray look comes up over the body over `fade` seconds.
  */
-const FREE_LOOK = { xray: [0.35, 1.85], dots: [1.85, 2.75], cloud: 1.85, spray: [3.95, 5.75], bracket: 3.6, fade: 0.25 } as const;
+const FREE_LOOK = { xray: [0.35, 1.15], dots: [1.15, 2.05], cloud: 1.15, spray: [3.95, 5.75], bracket: 3.6, fade: 0.25 } as const;
 
 export function lookStateAt(e: number): LookState {
   const base: LookState = {
