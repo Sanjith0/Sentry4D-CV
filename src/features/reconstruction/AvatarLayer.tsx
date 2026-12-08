@@ -97,7 +97,9 @@ function formShade(variant: "body" | "flat" | "xray", after = "") {
           float avLines = 0.55 + 0.45 * sin( vAvatarP.y * 170.0 - uAvHoloTime * 9.0 );
           float avBand = exp( - abs( vAvatarP.y - uAvHoloBand ) * 11.0 );
           float avHolo = ( 0.07 + 1.25 * pow( 1.0 - avFacing, 1.6 ) ) * avLines + 0.9 * avBand;
-          outgoingLight = mix( diffuseColor.rgb, vec3( 1.0, 0.97, 0.9 ), uAvHoloWhite ) * mix( avTint, avHolo, uAvHolo );`;
+          outgoingLight = mix( diffuseColor.rgb, vec3( 1.0, 0.97, 0.9 ), uAvHoloWhite ) * mix( avTint, avHolo, uAvHolo );
+          // dot-matrix build: the shell goes from a height as the body's dots close up there (DOTS_FINISH)
+          if ( uAvDots.x >= 0.0 && uAvDots.x < 1.0 ) outgoingLight *= 1.0 - smoothstep( ${(1 - DOT_CLOSE).toFixed(2)}, 0.97, ${DOT_GROWN} );`;
   return /* glsl */ `{
           vec3 avN = normalize( vAvatarN );
           #ifdef DOUBLE_SIDED
@@ -115,25 +117,31 @@ function formShade(variant: "body" | "flat" | "xray", after = "") {
  * bright band at world height uAvHoloBand. Shared by every X-ray material.
  */
 const holoUniforms = { uAvHolo: { value: 0 }, uAvHoloTime: { value: 0 }, uAvHoloBand: { value: -10 }, uAvHoloWhite: { value: 0 } };
-const HOLO_PARS = "uniform float uAvHolo;\nuniform float uAvHoloTime;\nuniform float uAvHoloBand;\nuniform float uAvHoloWhite;";
+const HOLO_PARS = "uniform float uAvHolo;\nuniform float uAvHoloTime;\nuniform float uAvHoloBand;\nuniform float uAvHoloWhite;\nuniform vec3 uAvDots;";
 
 /**
- * Dot-matrix build (demo walkthrough): the body is drawn only inside the dots of a lattice on the screen, and
- * it is built from the floor up. uAvDots.x is the build's progress: below 0 or from 1 on the body is whole. In
- * between, a front rises from his feet to his head: at a height it has just reached the dots are specks, below
- * that they are larger the longer ago it passed, and further down they have closed up into the whole body. So
- * the body thickens from the ground up until all of it is there. uAvDots.y: the lattice's pitch in device
- * pixels; uAvDots.z: the floor's height. A dot is white, the light of the scan that casts it, while it stands
- * apart from its neighbours; as the dots close up it takes the body's own colour, footage and all.
- * DOT_RISE (shared with the dots that fly in from the cameras, Demo2Scene): of the build's progress, the
- * front reaches his feet at `from` and takes `climb` to his head (DOT_TALL metres up); a dot comes up within
- * `scatter` of the front passing and takes `grow` to close up.
+ * Dot-matrix build (demo walkthrough): the body is scanned in as a point cloud, from the floor up, over the
+ * X-ray look. uAvDots.x is the build's progress: below 0 or from 1 on the body is whole. In between, a front
+ * rises from his feet to his head (DOT_RISE: it reaches his feet at `from` and takes `climb` to his head,
+ * DOT_TALL metres up), and at any height the build runs for `grow` from the front's passing:
+ *   - first small white dots, the light of the scan, come up one by one on a fine lattice on the screen
+ *     (uAvDots.y: its pitch in device pixels, about that of the point cloud on the floor): few at first, then
+ *     more among them, until every place of the lattice has its dot. The dots do not grow: there are more of
+ *     them. Between them the X-ray look still shows (its shell is drawn over the body);
+ *   - then, over the last DOT_CLOSE of it, the dots close up, take the body's own colour (footage and all),
+ *     and the X-ray look goes from that height (see the "xray" shade).
+ * uAvDots.z: the floor's height. `scatter`: by how much the dots that fly in from the cameras (Demo2Scene)
+ * land apart in time at one height.
  */
-export const DOT_RISE = { from: 0.1, climb: 0.56, scatter: 0.04, grow: 0.3 } as const;
+export const DOT_RISE = { from: 0.08, climb: 0.5, scatter: 0.04, grow: 0.42 } as const;
 export const DOT_TALL = 1.75;
-const dotUniforms = { uAvDots: { value: new THREE.Vector3(-1, 9, 0) } };
+/** Of a height's build, the share at its end over which the dots close up into the body. */
+const DOT_CLOSE = 0.3;
+const dotUniforms = { uAvDots: { value: new THREE.Vector3(-1, 4, 0) } };
 /** Screen pixels between two dots, in a picture 720 pixels high. */
-const DOT_PITCH = 7;
+const DOT_PITCH = 4;
+/** How far along a height's build is (0..1), from the build's progress. */
+const DOT_GROWN = /* glsl */ `clamp( ( uAvDots.x - ${DOT_RISE.from.toFixed(2)} - ${DOT_RISE.climb.toFixed(2)} * clamp( ( vAvatarP.y - uAvDots.z ) / ${DOT_TALL.toFixed(2)}, 0.0, 1.0 ) ) / ${DOT_RISE.grow.toFixed(2)}, 0.0, 1.0 )`;
 const DOTS_FINISH: HybridFinish = {
   key: "dots",
   uniforms: dotUniforms,
@@ -146,23 +154,23 @@ float avDotHash( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) 
 float avLit = 0.0;
 if ( uAvDots.x >= 0.0 && uAvDots.x < 1.0 ) {
   vec2 avQ = gl_FragCoord.xy / uAvDots.y;
-  float avUp = clamp( ( vAvatarP.y - uAvDots.z ) / ${DOT_TALL.toFixed(2)}, 0.0, 1.0 );
-  float avBorn = ${DOT_RISE.from.toFixed(2)} + ${DOT_RISE.climb.toFixed(2)} * avUp + ${DOT_RISE.scatter.toFixed(2)} * avDotHash( floor( avQ ) );
-  // (a radius of 0.71 of the pitch reaches the cell's corners: the dots have closed up)
-  float avGrown = clamp( ( uAvDots.x - avBorn ) / ${DOT_RISE.grow.toFixed(2)}, 0.0, 1.0 );
-  float avR = 0.74 * smoothstep( 0.0, 1.0, avGrown );
-  if ( length( fract( avQ ) - 0.5 ) > avR ) discard;
-  // a dot is the scan's own light while it stands apart, and takes the body's colour as the dots close up
-  avLit = 1.0 - smoothstep( 0.55, 1.0, avGrown );
+  float avGrown = ${DOT_GROWN};
+  // more and more of the lattice's places have their dot...
+  float avDense = smoothstep( 0.0, ${(1 - DOT_CLOSE).toFixed(2)}, avGrown );
+  if ( avDotHash( floor( avQ ) ) >= avDense ) discard;
+  // ...small ones, which close up at the end (a radius of 0.71 of the pitch reaches the cell's corners)
+  float avClose = smoothstep( ${(1 - DOT_CLOSE).toFixed(2)}, 1.0, avGrown );
+  if ( length( fract( avQ ) - 0.5 ) > mix( 0.36, 0.74, avClose ) ) discard;
+  avLit = 1.0 - avClose;
 }`,
   after: /* glsl */ `
-outgoingLight = mix( outgoingLight, vec3( 0.86, 0.97, 1.0 ), avLit );`,
+outgoingLight = mix( outgoingLight, vec3( 0.9, 0.98, 1.0 ), avLit );`,
 };
 
 /** `finish`: a look on top of the form term (a metal object's sheen), the same one its footage-on-model material fills with. */
 function shadeMaterial(mat: THREE.MeshBasicMaterial, variant: "body" | "flat" | "xray", finish: HybridFinish | null = null) {
   mat.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, finish?.uniforms, variant === "xray" ? holoUniforms : null);
+    Object.assign(shader.uniforms, finish?.uniforms, variant === "xray" ? { ...holoUniforms, ...dotUniforms } : null);
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", `#include <common>\nvarying vec3 vAvatarN;\nvarying vec3 vAvatarP;\n${finish?.vertexPars ?? ""}`)
       .replace(
@@ -188,7 +196,7 @@ function shadeMaterial(mat: THREE.MeshBasicMaterial, variant: "body" | "flat" | 
       .replace("#include <common>", `#include <common>\nvarying vec3 vAvatarN;\nvarying vec3 vAvatarP;\n${variant === "xray" ? HOLO_PARS : ""}\n${finish?.fragmentPars ?? ""}`)
       .replace("#include <opaque_fragment>", `${formShade(variant, after)}\n#include <opaque_fragment>`);
   };
-  mat.customProgramCacheKey = () => `sentry-avatar-v2-${variant}${finish ? `-${finish.key}` : ""}`;
+  mat.customProgramCacheKey = () => `sentry-avatar-v3-${variant}${finish ? `-${finish.key}` : ""}`;
   return mat;
 }
 
@@ -946,7 +954,7 @@ function SubjectAvatar({ subjectId }: { subjectId: string }) {
     holoUniforms.uAvHoloWhite.value = holo > 0 ? demoLook.holoWhite : 0;
     model.xray.visible = xray || holo > 0;
     const dots = demoLook.active && projector ? demoLook.dots : -1;
-    dotUniforms.uAvDots.value.set(dots, Math.max(DOT_PITCH * (size.height / 720), 5) * gl.getPixelRatio(), at.y);
+    dotUniforms.uAvDots.value.set(dots, Math.max(DOT_PITCH * (size.height / 720), 3) * gl.getPixelRatio(), at.y);
     model.setDots(dots >= 0 && dots < 1);
     // Wireframe view (once the room is shown as one: after the page-load reveal): the handled objects are drawn
     // as wireframes like the room. The cameras whose cut-out of the shown frame contains such an object then keep

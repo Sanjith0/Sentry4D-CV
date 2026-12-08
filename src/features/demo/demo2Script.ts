@@ -434,10 +434,10 @@ export function lookStateAt(e: number): LookState {
       return { ...base, xray: true, hologram: smooth(span(r, L.xray[0], L.xray[0] + L.fade)), hideBody: r >= L.xray[0] + L.fade, holoStyle: 1, holoBand: lerp(-0.25, 2.1, span(r, L.xray[0], L.xray[1] - 0.1)), name: "xray", bracket };
     }
     if (r < L.dots[1]) {
-      // the dot-matrix build: the X-ray look thins away as the dots land, and is gone before they close up
+      // the dot-matrix build: over the X-ray look, which stays under the dots and goes, from the floor up, as
+      // they close up into the body (the body's and the shell's shaders take it from `dots`)
       const p = span(r, L.dots[0], L.dots[1]);
-      const left = 1 - smooth(span(p, 0.1, 0.7));
-      return { ...base, xray: left > 0, hologram: left, holoStyle: 1, holoBand: 2.1, dots: p, name: "footage", bracket };
+      return { ...base, xray: true, hologram: 1, holoStyle: 1, holoBand: 2.1, dots: p, name: "footage", bracket };
     }
     return { ...base, name: "footage", bracket };
   }
