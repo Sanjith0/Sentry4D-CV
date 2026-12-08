@@ -178,13 +178,14 @@ function makeGhost(t: number): Ghost | null {
  * to a point on his body as it is posed now and goes out as it lands; the body's own dots come up there
  * (AvatarLayer's DOTS_FINISH).
  *
- * Spray dots (aKind 1): every camera also sprays the floor round him. Its rays are aimed at a lattice of
- * DOT_ROWS by DOT_COLS points on the floor about his feet, out to DOT_REACH metres, drawn together towards
- * its middle (DOT_GATHER): most of them land at his feet, fewer and fewer further out. Each lands on the first
- * surface of the room's scan it meets on its way there (castSpray: the floor, or the furniture standing near
- * him), and stays: a point cloud that is densest about him, with his shadow in it. All four cameras are aimed
- * the same way, at the same place (their lattices are a part of a cell apart, so their dots lie between one
- * another's), and their dots set off all at once, in no order. A ray that would hit him is left out (aKind
+ * Spray dots (aKind 1): every camera also sprays the floor round him, in a disc about his feet. Its rays are
+ * aimed at DOT_ROWS rings on the floor round his feet, out to DOT_REACH metres, each of DOT_COLS points: as
+ * many on the smallest ring as on the widest, and the rings closer together towards the middle (DOT_GATHER),
+ * so most of the dots land at his feet and they thin out evenly all round. Each lands on the first surface of
+ * the room's scan it meets on its way there (castSpray: the floor, or the furniture standing near him), and
+ * stays: a round point cloud that is densest about him, with his shadow in it. All four cameras are aimed the
+ * same way, at the same disc (their rings and spokes lie between one another's). The dots of the inner rings
+ * set off first, so the cloud spreads from his feet outwards. A ray that would hit him is left out (aKind
  * 2: the body dots are those), and so is one that meets nothing of the room or leaves it through the glass. They are drawn after the room and before him (uSpray 1: the spray's
  * dots alone, not tested against the room's depth, whose scanned floor is uneven), so he covers those that
  * land behind him; the body dots are drawn over everything (uSpray 0).
@@ -196,10 +197,12 @@ const DOT_BODY = 7000;
 const DOT_ROWS = 134;
 const DOT_COLS = 134;
 const DOT_COUNT = DOT_BODY + CAMERA_ORDER.length * DOT_ROWS * DOT_COLS;
-/** The spray's lattice on the floor reaches this far from his feet (m), each way. */
-const DOT_REACH = 3.0;
-/** How much the lattice is drawn together towards his feet (1: even; 2: a point's distance goes with the square of its place in the lattice). */
-const DOT_GATHER = 1.9;
+/** The spray's disc on the floor reaches this far from his feet (m). */
+const DOT_REACH = 3.2;
+/** How much its rings are drawn together towards his feet (1: evenly apart; 2: a ring's radius goes with the square of its number). */
+const DOT_GATHER = 1.25;
+/** Of the time the spray takes to set off, the share by which a dot's ring decides when (the rest is scatter). */
+const DOT_SPREAD = 0.8;
 /** A ray passing his axis nearer than this (m), below his head, is taken to hit him. */
 const DOT_BODY_RADIUS = 0.3;
 /** ...and he is taken to be this tall (m): he is bent over the chair while he is scanned. */
@@ -281,17 +284,16 @@ function castSpray(geometry: THREE.BufferGeometry, cameras: readonly (readonly n
   const [hx, hy, hz] = feet;
   const glass = roomConfig.windowWall.glassX;
   let i = DOT_BODY;
-  // a place in the lattice (-1..1) as metres from his feet: drawn together towards them
-  const gather = (a: number) => Math.sign(a) * Math.pow(Math.abs(a), DOT_GATHER) * DOT_REACH;
   cameras.forEach((o, c) => {
     sprayRay.origin.set(o[0], o[1], o[2]);
-    // (this camera's lattice, a part of a cell off the others')
-    const ox = ((c % 2) + 0.25) / 2;
-    const oz = (Math.floor(c / 2) + 0.25) / 2;
     for (let row = 0; row < DOT_ROWS; row++) {
-      const fz = hz + gather(((row + oz) / DOT_ROWS) * 2 - 1);
+      // (this camera's rings and spokes, a part of a step off the others'; every other ring half a step round)
+      const radius = Math.pow((row + (c + 0.5) / cameras.length) / DOT_ROWS, DOT_GATHER) * DOT_REACH;
+      const turn = (c / cameras.length + (row % 2) / 2) / DOT_COLS;
       for (let col = 0; col < DOT_COLS; col++, i++) {
-        const fx = hx + gather(((col + ox) / DOT_COLS) * 2 - 1);
+        const angle = (col / DOT_COLS + turn) * Math.PI * 2;
+        const fx = hx + Math.sin(angle) * radius;
+        const fz = hz + Math.cos(angle) * radius;
         const d = sprayRay.direction.set(fx - o[0], hy - o[1], fz - o[2]).normalize();
         src.setXYZ(i, o[0], o[1], o[2]);
         kind.setX(i, 2);
@@ -557,7 +559,11 @@ function Layers() {
         const seed = new Float32Array(DOT_COUNT);
         const scatter = (i: number) => Math.abs((Math.sin(i * 12.9898) * 43758.5453) % 1);
         for (let i = 0; i < DOT_BODY; i++) seed[i] = scatter(i);
-        for (let i = DOT_BODY; i < DOT_COUNT; i++) seed[i] = scatter(i * 1.37 + 0.5);
+        // the spray: from his feet outwards, ring after ring (see castSpray for a dot's ring)
+        for (let i = DOT_BODY; i < DOT_COUNT; i++) {
+          const ring = Math.floor(((i - DOT_BODY) % (DOT_ROWS * DOT_COLS)) / DOT_COLS);
+          seed[i] = DOT_SPREAD * (ring / DOT_ROWS) + (1 - DOT_SPREAD) * scatter(i * 1.37 + 0.5);
+        }
         g.setAttribute("aSeed", new THREE.BufferAttribute(seed, 1));
         return g;
       })(),
