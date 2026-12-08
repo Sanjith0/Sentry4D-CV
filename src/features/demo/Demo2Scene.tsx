@@ -235,6 +235,8 @@ const sprayUniforms = { ...dotShared, uSpray: { value: 1 } };
 const sprayAim = new THREE.Vector3();
 const sprayRight = new THREE.Vector3();
 const sprayUp = new THREE.Vector3();
+/** The spray is aimed at his place to the nearest SPRAY_STEP metres, and worked out again only when that changes: its cloud stands still while he shifts his feet. */
+const SPRAY_STEP = 0.1;
 
 const beamVertex = /* glsl */ `
   varying vec2 vUv;
@@ -431,6 +433,7 @@ function Layers() {
   const ghosts = useRef<(Ghost | null)[]>(GHOST_TIMES.map(() => null));
   const dots = useRef<THREE.Points>(null);
   const sprayed = useRef<THREE.Points>(null);
+  const sprayKey = useRef("");
   useEffect(() => {
     const list = ghosts.current;
     return () => {
@@ -581,18 +584,26 @@ function Layers() {
         const kind = made.dotGeometry.getAttribute("aKind") as THREE.BufferAttribute;
         const at = target.array as Float32Array;
         body.surfacePoints(at.subarray(0, DOT_BODY * 3));
-        for (let i = 0; i < DOT_BODY; i++) {
-          const from = replay.cameraPoses[CAMERA_ORDER[(i * 7) % CAMERA_ORDER.length]].position;
-          src.setXYZ(i, from[0], from[1], from[2]);
-          kind.setX(i, 0);
+        target.needsUpdate = true;
+        const hx = Math.round(here.position[0] / SPRAY_STEP) * SPRAY_STEP;
+        const hy = here.position[1];
+        const hz = Math.round(here.position[2] / SPRAY_STEP) * SPRAY_STEP;
+        const key = `${hx.toFixed(2)}|${hy.toFixed(2)}|${hz.toFixed(2)}|${CAMERA_ORDER.map((id) => replay.cameraPoses[id].position.join()).join("|")}`;
+        const stale = key !== sprayKey.current;
+        sprayKey.current = key;
+        if (stale) {
+          for (let i = 0; i < DOT_BODY; i++) {
+            const from = replay.cameraPoses[CAMERA_ORDER[(i * 7) % CAMERA_ORDER.length]].position;
+            src.setXYZ(i, from[0], from[1], from[2]);
+            kind.setX(i, 0);
+          }
+          src.needsUpdate = true;
+          kind.needsUpdate = true;
         }
         // the spray: a cone of rays from every camera round his chest, each to where it meets the floor or a wall
-        const hx = here.position[0];
-        const hy = here.position[1];
-        const hz = here.position[2];
         const floor = hy + 0.03;
         let i = DOT_BODY;
-        for (const id of CAMERA_ORDER) {
+        for (const id of stale ? CAMERA_ORDER : []) {
           const o = replay.cameraPoses[id].position;
           sprayAim.set(hx - o[0], hy + 1.0 - o[1], hz - o[2]).normalize();
           sprayRight.crossVectors(sprayAim, UP).normalize();
@@ -627,9 +638,6 @@ function Layers() {
             }
           }
         }
-        target.needsUpdate = true;
-        src.needsUpdate = true;
-        kind.needsUpdate = true;
         dotShared.uP.value = spray.p;
         dotShared.uTail.value = spray.alpha;
         dotShared.uSize.value = 2.4 * (size.height / 720) * Math.min(window.devicePixelRatio || 1, 2);

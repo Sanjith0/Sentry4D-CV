@@ -379,8 +379,8 @@ export function forecastAt(e: number): { arrow: number; exit: number } {
 // ---------------------------------------------------------------- subject look
 
 /**
- * The free camera's looks, in seconds from the beat. The shot stays near CAM 04's line of sight for the first
- * half of it (FREE_PACE), where his body carries that camera's own pixels (3D + footage, an observed view):
+ * The free camera's looks, in seconds from the beat. The shot drifts slowly off CAM 04's line of sight for the
+ * first part of it (FREE_PACE), where his body carries that camera's own pixels (3D + footage, an observed view):
  *   - he arrives in the footage look, in the room's wireframe;
  *   - `xray`: he turns to the X-ray look;
  *   - `dots`: he is scanned back in as a dot matrix: the four cameras spray dots at him, those that hit him
@@ -862,10 +862,11 @@ const FREE_FOV = 55;
 const AIM_UP = 0.74;
 /**
  * Its pace: the share of the way round him (0 on CAM 04's line, 1 on CAM 01's) at seconds from the beat. It
- * stays within a few degrees of CAM 04's line while he is built there (FREE_LOOK: footage, X-ray, the dot
- * matrix, footage), goes round the window side and settles onto CAM 01's line.
+ * never stands still: while he is built (FREE_LOOK: footage, X-ray, the dot matrix) it drifts steadily off
+ * CAM 04's line, to some 14 degrees from it as the build ends, near enough that his body still carries that
+ * camera's pixels; then it goes round the window side and settles onto CAM 01's line.
  */
-const FREE_PACE = { at: [0, 1.5, 2.2, 3.45, 4.4], share: [0, 0.02, 0.1, 0.92, 1] } as const;
+const FREE_PACE = { at: [0, 1.85, 3.45, 4.4], share: [0, 0.1, 0.92, 1] } as const;
 /**
  * The cameras' spray of dots at demo time e (drawn in the scene), or null. `p`: the dot-matrix build's
  * progress, counted on past 1 (the build is done at 1; the spray's last dots are still in the air then);
