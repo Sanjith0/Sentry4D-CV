@@ -59,7 +59,7 @@ import {
  *                   table; the replay goes on at the same pace while the shot moves in on CAM 04's line
  *  13.95 FREE CAM   "Any angle. Any moment."  the same shot and the same replay, no cut: round him from
  *                   CAM 04's line of sight to CAM 01's as he steps from the table to the chair, bends to it,
- *                   lifts it and turns (3D + footage, X-ray in the wireframe room, 3D + footage); from 16.24
+ *                   lifts it and turns (3D + footage, the same in the wireframe room, X-ray there, 3D + footage); from 16.24
  *                   the pace eases down to half speed, which it has reached as he stands turned to CAM 01
  *  18.35 PREDICT    "Subject's next move. Predicted."  he walks off; the camera swings out over the window
  *                   wall to a view that holds him and the door and closes in as he nears it: forecast arrow,
@@ -258,8 +258,12 @@ const TIMELINE_DIM = 0.3;
 const RISE = [WALK_FROM, WALK_FROM + 1.1] as const;
 /** The timeline: the camera's way back out to the whole room, and the room's texture dissolving on the way. */
 const TIMELINE = { cam: [BEAT.stats - 0.2, BEAT.stats + 1.0], wire: [BEAT.stats + 0.1, BEAT.stats + 0.7] } as const;
-/** Free camera: the room is wireframe under the X-ray look (its texture comes back as that look goes: FREEZE_LOOKS). */
-const XRAY = { in: [BEAT.free + 0.95, BEAT.free + 1.5], out: [BEAT.free + 3.1, BEAT.free + 3.7] } as const;
+/**
+ * Free camera: the room turns to its wireframe first, while he keeps his footage look (the textured him in the
+ * wireframe room, as the shot goes round him); then he turns to the X-ray look too (FREEZE_LOOKS). The room's
+ * texture comes back as that look goes.
+ */
+const XRAY = { in: [BEAT.free + 0.3, BEAT.free + 0.85], out: [BEAT.free + 3.1, BEAT.free + 3.7] } as const;
 
 export function buildAt(e: number, floorY: number, topY: number): BuildState {
   const y0 = floorY - 0.16;
@@ -379,10 +383,11 @@ export function forecastAt(e: number): { arrow: number; exit: number } {
 /**
  * The free camera's looks. It arrives in the tracking shot's (3D + footage: his body carries the cameras' own
  * pixels) and keeps it, so that nothing about him changes as the caption does. Then, each from `at` on, two
- * more of the viewer's own modes: X-ray, and 3D + footage again under the tracking bracket.
+ * more of the viewer's own modes: X-ray, and 3D + footage again under the tracking bracket. The X-ray look
+ * waits until the room has stood in its wireframe round the textured him for a good second (XRAY).
  */
 export const FREEZE_LOOKS: { name: DemoLookName; at: number }[] = [
-  { name: "xray", at: BEAT.free + 1.2 },
+  { name: "xray", at: BEAT.free + 2.0 },
   { name: "footage", at: BEAT.free + 3.3 },
 ];
 const look = (name: DemoLookName) => FREEZE_LOOKS.find((l) => l.name === name)!.at;
