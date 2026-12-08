@@ -210,6 +210,8 @@ export interface HybridFinish {
   vertexMain: string;
   fragmentPars: string;
   fill: string;
+  /** Optional: GLSL run on the finished colour of the fragment (`outgoingLight`, footage and tone and all), in the scope of `fill`. */
+  after?: string;
 }
 
 /** World normal and position, and per camera slot the tone of that camera's footage at this point of the body. */
@@ -545,6 +547,7 @@ const SURFACE_MAIN = /* glsl */ `
     vec3 hyTone = mix( hy.tone / max( hy.tw, 1e-5 ), hy.own / max( hy.ow, 1e-4 ), min( hy.ow, 1.0 ) );
     outgoingLight = max( hyDec( hyEnc( outgoingLight ) + hyTone ), 0.0 );
   }
+  /*HY_AFTER*/
   // baked alpha (gaps between a chair's slats) only where no camera pixel covers the panel
   float hyBase = clamp( ( diffuseColor.a - 0.5 ) / max( fwidth( diffuseColor.a ), 1e-4 ) + 0.5, 0.0, 1.0 );
   diffuseColor.a = hy.alpha * mix( hyBase, 1.0, 1.0 - ( 1.0 - hyK ) * ( 1.0 - hyA ) );
@@ -956,7 +959,7 @@ export class HybridProjector {
         .replace("#include <project_vertex>", `#include <project_vertex>\n${SURFACE_VERT_MAIN}\n${finish?.vertexMain ?? ""}`);
       shader.fragmentShader = shader.fragmentShader
         .replace("#include <common>", `#include <common>\n${SURFACE_VARYINGS}\n${SURFACE_PARS}\n${finish?.fragmentPars ?? ""}`)
-        .replace("#include <opaque_fragment>", `${baked}\n${SURFACE_MAIN.replace("/*HY_FILL*/", finish?.fill ?? "")}`);
+        .replace("#include <opaque_fragment>", `${baked}\n${SURFACE_MAIN.replace("/*HY_FILL*/", finish?.fill ?? "").replace("/*HY_AFTER*/", finish?.after ?? "")}`);
     };
     material.customProgramCacheKey = () => (finish ? `sentry-hybrid-surface-${finish.key}` : "sentry-hybrid-surface");
     this.materials.push(material);

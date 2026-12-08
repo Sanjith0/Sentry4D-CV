@@ -123,7 +123,8 @@ const HOLO_PARS = "uniform float uAvHolo;\nuniform float uAvHoloTime;\nuniform f
  * between, a front rises from his feet to his head: at a height it has just reached the dots are specks, below
  * that they are larger the longer ago it passed, and further down they have closed up into the whole body. So
  * the body thickens from the ground up until all of it is there. uAvDots.y: the lattice's pitch in device
- * pixels; uAvDots.z: the floor's height. The pixels in the dots are the body's own, footage and all.
+ * pixels; uAvDots.z: the floor's height. A dot is white, the light of the scan that casts it, while it stands
+ * apart from its neighbours; as the dots close up it takes the body's own colour, footage and all.
  * DOT_RISE (shared with the dots that fly in from the cameras, Demo2Scene): of the build's progress, the
  * front reaches his feet at `from` and takes `climb` to his head (DOT_TALL metres up); a dot comes up within
  * `scatter` of the front passing and takes `grow` to close up.
@@ -142,14 +143,20 @@ const DOTS_FINISH: HybridFinish = {
 uniform vec3 uAvDots;
 float avDotHash( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }`,
   fill: /* glsl */ `
+float avLit = 0.0;
 if ( uAvDots.x >= 0.0 && uAvDots.x < 1.0 ) {
   vec2 avQ = gl_FragCoord.xy / uAvDots.y;
   float avUp = clamp( ( vAvatarP.y - uAvDots.z ) / ${DOT_TALL.toFixed(2)}, 0.0, 1.0 );
   float avBorn = ${DOT_RISE.from.toFixed(2)} + ${DOT_RISE.climb.toFixed(2)} * avUp + ${DOT_RISE.scatter.toFixed(2)} * avDotHash( floor( avQ ) );
   // (a radius of 0.71 of the pitch reaches the cell's corners: the dots have closed up)
-  float avR = 0.74 * smoothstep( 0.0, 1.0, ( uAvDots.x - avBorn ) / ${DOT_RISE.grow.toFixed(2)} );
+  float avGrown = clamp( ( uAvDots.x - avBorn ) / ${DOT_RISE.grow.toFixed(2)}, 0.0, 1.0 );
+  float avR = 0.74 * smoothstep( 0.0, 1.0, avGrown );
   if ( length( fract( avQ ) - 0.5 ) > avR ) discard;
+  // a dot is the scan's own light while it stands apart, and takes the body's colour as the dots close up
+  avLit = 1.0 - smoothstep( 0.55, 1.0, avGrown );
 }`,
+  after: /* glsl */ `
+outgoingLight = mix( outgoingLight, vec3( 0.86, 0.97, 1.0 ), avLit );`,
 };
 
 /** `finish`: a look on top of the form term (a metal object's sheen), the same one its footage-on-model material fills with. */
