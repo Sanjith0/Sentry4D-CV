@@ -385,13 +385,15 @@ export function forecastAt(e: number): { arrow: number; exit: number } {
  *   - `xray`: he turns to the X-ray look;
  *   - `dots`: he is scanned back in as a dot matrix: the four cameras spray dots at him, those that hit him
  *     land on his body, the X-ray look thins away, and the body's dots swell until they close up into the
- *     footage look. The cameras spray wider than he is: what misses him flies on and lands on the floor and
- *     the walls behind him, a point cloud with his shadow in it, which stays until `spray` and then fades;
+ *     footage look;
+ *   - `cloud`: as he stands built, the cameras spray the floor round his feet: a point cloud, with his
+ *     shadow in it, that stays through the rest of the shot. It fades slowly over `spray`, once the room has
+ *     its texture back (XRAY.out), on into the next beat;
  *   - from there he keeps the footage look, round the window side to CAM 01's line, where the room's texture
  *     comes back and the tracking bracket closes on him (`bracket`).
  * No cut between two looks: the X-ray look comes up over the body over `fade` seconds.
  */
-const FREE_LOOK = { xray: [0.35, 0.95], dots: [0.95, 1.85], spray: [2.5, 3.2], bracket: 3.45, fade: 0.25 } as const;
+const FREE_LOOK = { xray: [0.35, 0.95], dots: [0.95, 1.85], cloud: 1.85, spray: [3.95, 5.75], bracket: 3.45, fade: 0.25 } as const;
 
 export function lookStateAt(e: number): LookState {
   const base: LookState = {
@@ -868,17 +870,18 @@ const AIM_UP = 0.74;
  */
 const FREE_PACE = { at: [0, 1.85, 3.45, 4.4], share: [0, 0.1, 0.92, 1] } as const;
 /**
- * The cameras' spray of dots at demo time e (drawn in the scene), or null. `p`: the dot-matrix build's
- * progress, counted on past 1 (the build is done at 1; the spray's last dots are still in the air then);
- * `alpha` 0..1: how much of the point cloud it has left behind him is there.
+ * The cameras' dots at demo time e (drawn in the scene), or null. `p`: the dot-matrix build's progress (the
+ * dots that fly to his body), counted on past 1; `q`: the same clock for the spray at the floor round him,
+ * which sets off at 0 (negative before); `alpha` 0..1: how much of the point cloud it leaves is there.
  */
 /** Incident time the cameras' spray is aimed by: where he stands as the build sets off. */
 export const dotScanTime = () => incidentTime(BEAT.free + FREE_LOOK.dots[0]);
-export function dotSprayAt(e: number): { p: number; alpha: number } | null {
+export function dotSprayAt(e: number): { p: number; q: number; alpha: number } | null {
   const r = e - BEAT.free;
   const L = FREE_LOOK;
   if (r < L.dots[0] || r >= L.spray[1]) return null;
-  return { p: (r - L.dots[0]) / (L.dots[1] - L.dots[0]), alpha: 1 - smooth(span(r, L.spray[0], L.spray[1])) };
+  const length = L.dots[1] - L.dots[0];
+  return { p: (r - L.dots[0]) / length, q: (r - L.cloud) / length, alpha: 1 - smooth(span(r, L.spray[0], L.spray[1])) };
 }
 
 /** A CCTV camera's line of sight to his chest, as seen from him (az unwrapped next to `near`). */

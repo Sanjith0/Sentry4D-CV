@@ -183,12 +183,14 @@ function makeGhost(t: number): Ghost | null {
  * many on the smallest ring as on the widest, and the rings closer together towards the middle (DOT_GATHER),
  * so most of the dots land at his feet and they thin out evenly all round. Each lands on the first surface of
  * the room's scan it meets on its way there (castSpray: the floor, or the furniture standing near him), and
- * stays: a round point cloud that is densest about him, with his shadow in it. All four cameras are aimed the
+ * stays (each a little off its surface, towards the camera it came from): a round point cloud that is densest
+ * about him, with his shadow in it. All four cameras are aimed the
  * same way, at the same disc (their rings and spokes lie between one another's). The dots of the inner rings
  * set off first, so the cloud spreads from his feet outwards. A ray that would hit him is left out (aKind
- * 2: the body dots are those), and so is one that meets nothing of the room or leaves it through the glass. They are drawn after the room and before him (uSpray 1: the spray's
- * dots alone, not tested against the room's depth, whose scanned floor is uneven), so he covers those that
- * land behind him; the body dots are drawn over everything (uSpray 0).
+ * 2: the body dots are those), and so is one that meets nothing of the room or leaves it through the glass.
+ * The spray's dots are tested against the scene's depth (uSpray 1: they alone), so he and the furniture cover
+ * those that lie behind them; the body dots are drawn over everything (uSpray 0). The two have clocks of their
+ * own (uP): the spray sets off once he is built.
  *
  * position: where a dot lands; aSrc: the camera it comes from; aSeed 0..1: when it sets off; uP: the build's
  * progress (counted on past 1); uTail: how much of the landed cloud is left.
@@ -245,7 +247,7 @@ const dotFragment = /* glsl */ `
 `;
 const dotShared = { uColor: { value: CYAN }, uP: { value: 0 }, uSize: { value: 2.4 }, uTail: { value: 1 } };
 const dotUniforms = { ...dotShared, uSpray: { value: 0 } };
-const sprayUniforms = { ...dotShared, uSpray: { value: 1 } };
+const sprayUniforms = { ...dotShared, uP: { value: 0 }, uSpray: { value: 1 } };
 const sprayRay = new THREE.Ray();
 const sprayLocal = new THREE.Ray();
 const sprayHit = new THREE.Vector3();
@@ -312,7 +314,7 @@ function castSpray(geometry: THREE.BufferGeometry, cameras: readonly (readonly n
           if (dist > SPRAY_NEAR && dist < reach) reach = dist;
         }
         if (!Number.isFinite(reach)) continue;
-        reach -= 0.02;
+        reach -= 0.03;
         const x = o[0] + d.x * reach;
         const z = o[2] + d.z * reach;
         // (not what the scan caught beyond the glass, nor beyond the room's ends)
@@ -568,8 +570,8 @@ function Layers() {
         return g;
       })(),
       dotMaterial: new THREE.ShaderMaterial({ vertexShader: dotVertex, fragmentShader: dotFragment, uniforms: dotUniforms, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }),
-      // (in the opaque pass on purpose, blending and all: after the room, before his body, which then covers it)
-      sprayMaterial: new THREE.ShaderMaterial({ vertexShader: dotVertex, fragmentShader: dotFragment, uniforms: sprayUniforms, transparent: false, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }),
+      // (tested against the scene's depth: he and the furniture cover the dots that lie behind them, also once the room has its texture back)
+      sprayMaterial: new THREE.ShaderMaterial({ vertexShader: dotVertex, fragmentShader: dotFragment, uniforms: sprayUniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }),
     };
   }, []);
   useEffect(
@@ -679,6 +681,7 @@ function Layers() {
         body.surfacePoints((target.array as Float32Array).subarray(0, DOT_BODY * 3));
         target.needsUpdate = true;
         dotShared.uP.value = spray.p;
+        sprayUniforms.uP.value = spray.q;
         dotShared.uTail.value = spray.alpha;
         dotShared.uSize.value = 2.4 * (size.height / 720) * Math.min(window.devicePixelRatio || 1, 2);
       }
@@ -793,7 +796,7 @@ function Layers() {
     <group raycast={() => null}>
       <group ref={timeline} />
       <points ref={dots} geometry={made.dotGeometry} material={made.dotMaterial} visible={false} frustumCulled={false} renderOrder={8} />
-      <points ref={sprayed} geometry={made.dotGeometry} material={made.sprayMaterial} visible={false} frustumCulled={false} renderOrder={1.5} />
+      <points ref={sprayed} geometry={made.dotGeometry} material={made.sprayMaterial} visible={false} frustumCulled={false} renderOrder={7} />
       <sprite ref={now} material={made.nowMaterial} scale={[NOW_SIZE[0], NOW_SIZE[1], 1]} visible={false} renderOrder={7} />
       {CAMERA_ORDER.map((id, i) => (
         <mesh
