@@ -9,7 +9,7 @@ import { bakeSources, bakeSubjectPose } from "../reconstruction/avatarBake";
 import { subjectSample } from "../sentry/SceneActors";
 import { recordingSources } from "./recordingSources";
 import { demoLook } from "./demoLook";
-import { DIMENSION_OFFSET, dimensionLines, dimensionsAt, dotBuildAt, FORECAST_HORIZON, forecastAt, ghostAt, GHOST_TIMES, nowAt, RAY_CLEAR, raysAt, stampsAt } from "./demo2Script";
+import { DIMENSION_OFFSET, dimensionLines, dimensionsAt, dotSprayAt, FORECAST_HORIZON, forecastAt, ghostAt, GHOST_TIMES, nowAt, RAY_CLEAR, raysAt, stampsAt } from "./demo2Script";
 import { CAMERA_ORDER, DEMO_SUBJECT } from "./demoScript";
 import { roomSize } from "./roomSize";
 import { useDemoStore } from "./useDemoStore";
@@ -169,27 +169,55 @@ function makeGhost(t: number): Ghost | null {
 }
 
 /**
- * The dot-matrix build's dots: each sets off from one of the four cameras (aSrc) at a moment of its own
- * (aSeed), flies to a point on his body as it is posed now (position) and goes out as it lands; the body's own
- * dots come up there (AvatarLayer's DOTS_FINISH). uP: the build's progress, 0..1.
+ * The dot-matrix build's dots, a scan of him by the four cameras, as a LiDAR's point cloud is made.
+ *
+ * Body dots (DOT_BODY of them, aKind 0): each sets off from one of the cameras at a moment of its own, flies
+ * to a point on his body as it is posed now and goes out as it lands; the body's own dots come up there
+ * (AvatarLayer's DOTS_FINISH).
+ *
+ * Spray dots (aKind 1): every camera also sprays a cone of rays round him, in DOT_ROWS rows of DOT_COLS, row
+ * after row from the top down. A ray that would hit him is left out (aKind 2: the body dots are those). The
+ * others miss him, fly on and land where they meet the floor or a wall behind him, and stay there: a point
+ * cloud in rows, with his shadow in it. They are drawn after the room and before him (uSpray 1: the spray's
+ * dots alone, not tested against the room's depth, whose scanned floor is uneven), so he covers those that
+ * land behind him; the body dots are drawn over everything (uSpray 0).
+ *
+ * position: where a dot lands; aSrc: the camera it comes from; aSeed 0..1: when it sets off; uP: the build's
+ * progress (counted on past 1); uTail: how much of the landed cloud is left.
  */
-const DOT_COUNT = 2600;
-/** Of the build's progress: the dots set off over the first `launch`, a flight takes `flight`. All have landed at their sum. */
-const DOT_TIMING = { launch: 0.34, flight: 0.24 } as const;
+const DOT_BODY = 5200;
+const DOT_ROWS = 64;
+const DOT_COLS = 76;
+const DOT_COUNT = DOT_BODY + CAMERA_ORDER.length * DOT_ROWS * DOT_COLS;
+/** Half the spray's cone, across and up (rad). */
+const DOT_CONE = [0.33, 0.23] as const;
+/** A ray passing his axis nearer than this (m), below his head, is taken to hit him. */
+const DOT_BODY_RADIUS = 0.3;
+/**
+ * Of the build's progress: body dots set off over the first `launch`, the spray's rows over `sweep`; a flight
+ * takes `flight`.
+ */
+const DOT_TIMING = { launch: 0.34, sweep: 0.95, flight: 0.24 } as const;
 const dotVertex = /* glsl */ `
   attribute vec3 aSrc;
   attribute float aSeed;
+  attribute float aKind;
   uniform float uP;
   uniform float uSize;
+  uniform float uTail;
+  uniform float uSpray;
   varying float vAlpha;
   void main() {
-    float u = clamp((uP - aSeed * ${DOT_TIMING.launch.toFixed(2)}) / ${DOT_TIMING.flight.toFixed(2)}, 0.0, 1.0);
+    float spray = step(0.5, aKind);
+    float u = clamp((uP - aSeed * mix(${DOT_TIMING.launch.toFixed(2)}, ${DOT_TIMING.sweep.toFixed(2)}, spray)) / ${DOT_TIMING.flight.toFixed(2)}, 0.0, 1.0);
     // (slow off the lens, fast into him)
     vec3 p = mix(aSrc, position, u * u * (2.0 - u));
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * mv;
-    gl_PointSize = clamp(uSize * 3.0 / max(-mv.z, 0.3), 1.5, uSize * 2.5);
-    vAlpha = smoothstep(0.0, 0.06, u) * (1.0 - smoothstep(0.93, 1.0, u));
+    gl_PointSize = clamp(uSize * 3.0 / max(-mv.z, 0.3), 1.9, uSize * 2.5);
+    // a body dot goes out as it lands; a spray dot stays where it has landed
+    float landed = smoothstep(0.93, 1.0, u);
+    vAlpha = smoothstep(0.0, 0.06, u) * mix(1.0 - landed, mix(1.0, uTail, landed), spray) * step(aKind, 1.5) * (1.0 - abs(spray - uSpray));
   }
 `;
 const dotFragment = /* glsl */ `
@@ -198,10 +226,15 @@ const dotFragment = /* glsl */ `
   void main() {
     float d = length(gl_PointCoord - 0.5) * 2.0;
     if (d > 1.0 || vAlpha <= 0.0) discard;
-    gl_FragColor = vec4(mix(uColor, vec3(1.0), 0.55 * (1.0 - d)), vAlpha * (1.0 - smoothstep(0.55, 1.0, d)));
+    gl_FragColor = vec4(mix(uColor, vec3(1.0), 0.45 + 0.45 * (1.0 - d)), vAlpha * (1.0 - smoothstep(0.7, 1.0, d)));
   }
 `;
-const dotUniforms = { uColor: { value: CYAN }, uP: { value: 0 }, uSize: { value: 4 } };
+const dotShared = { uColor: { value: CYAN }, uP: { value: 0 }, uSize: { value: 2.4 }, uTail: { value: 1 } };
+const dotUniforms = { ...dotShared, uSpray: { value: 0 } };
+const sprayUniforms = { ...dotShared, uSpray: { value: 1 } };
+const sprayAim = new THREE.Vector3();
+const sprayRight = new THREE.Vector3();
+const sprayUp = new THREE.Vector3();
 
 const beamVertex = /* glsl */ `
   varying vec2 vUv;
@@ -397,6 +430,7 @@ function Layers() {
   const now = useRef<THREE.Sprite>(null);
   const ghosts = useRef<(Ghost | null)[]>(GHOST_TIMES.map(() => null));
   const dots = useRef<THREE.Points>(null);
+  const sprayed = useRef<THREE.Points>(null);
   useEffect(() => {
     const list = ghosts.current;
     return () => {
@@ -425,14 +459,22 @@ function Layers() {
         const g = new THREE.BufferGeometry();
         g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(DOT_COUNT * 3), 3).setUsage(THREE.DynamicDrawUsage));
         g.setAttribute("aSrc", new THREE.BufferAttribute(new Float32Array(DOT_COUNT * 3), 3).setUsage(THREE.DynamicDrawUsage));
+        g.setAttribute("aKind", new THREE.BufferAttribute(new Float32Array(DOT_COUNT), 1).setUsage(THREE.DynamicDrawUsage));
         // (a fixed scatter: the same dot sets off at the same moment every time the walkthrough is played or stepped)
         const seed = new Float32Array(DOT_COUNT);
-        for (let i = 0; i < DOT_COUNT; i++) seed[i] = (Math.sin(i * 12.9898) * 43758.5453) % 1;
-        for (let i = 0; i < DOT_COUNT; i++) seed[i] = Math.abs(seed[i]);
+        const scatter = (i: number) => Math.abs((Math.sin(i * 12.9898) * 43758.5453) % 1);
+        for (let i = 0; i < DOT_BODY; i++) seed[i] = scatter(i);
+        // the spray: row after row from the top down, the dots of a row a little apart in time
+        for (let i = DOT_BODY; i < DOT_COUNT; i++) {
+          const row = Math.floor(((i - DOT_BODY) % (DOT_ROWS * DOT_COLS)) / DOT_COLS);
+          seed[i] = (row + scatter(i)) / DOT_ROWS;
+        }
         g.setAttribute("aSeed", new THREE.BufferAttribute(seed, 1));
         return g;
       })(),
       dotMaterial: new THREE.ShaderMaterial({ vertexShader: dotVertex, fragmentShader: dotFragment, uniforms: dotUniforms, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }),
+      // (in the opaque pass on purpose, blending and all: after the room, before his body, which then covers it)
+      sprayMaterial: new THREE.ShaderMaterial({ vertexShader: dotVertex, fragmentShader: dotFragment, uniforms: sprayUniforms, transparent: false, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }),
     };
   }, []);
   useEffect(
@@ -446,6 +488,7 @@ function Layers() {
       made.nowMaterial.dispose();
       made.dotGeometry.dispose();
       made.dotMaterial.dispose();
+      made.sprayMaterial.dispose();
     },
     [made],
   );
@@ -524,24 +567,72 @@ function Layers() {
       if (here) now.current.position.set(here.position[0], here.position[1] + STAMP_Y + NOW_LIFT, here.position[2]);
     }
 
-    // ---- the dot-matrix build: dots from the four cameras to his body as it is posed in this frame
+    // ---- the dot-matrix build: the four cameras' spray of dots at his body as it is posed in this frame
     if (dots.current) {
-      const build = here ? dotBuildAt(e) : -1;
-      const body = build >= 0 ? Object.values(bakeSources.get(DEMO_SUBJECT)?.models ?? {}).find((m) => m !== "failed" && m.root.visible) : undefined;
-      dots.current.visible = !!body && body !== "failed";
-      if (body && body !== "failed") {
+      const spray = here ? dotSprayAt(e) : null;
+      const found = spray ? Object.values(bakeSources.get(DEMO_SUBJECT)?.models ?? {}).find((m) => m !== "failed" && m.root.visible) : undefined;
+      const body = found && found !== "failed" ? found : null;
+      const room = useViewStore.getState().roomBounds;
+      dots.current.visible = !!body && !!room;
+      if (sprayed.current) sprayed.current.visible = dots.current.visible;
+      if (spray && body && room && here) {
         const target = made.dotGeometry.getAttribute("position") as THREE.BufferAttribute;
         const src = made.dotGeometry.getAttribute("aSrc") as THREE.BufferAttribute;
-        body.surfacePoints(target.array as Float32Array);
-        target.needsUpdate = true;
-        // each dot comes from the camera it is nearest in turn (four interleaved streams)
-        for (let i = 0; i < DOT_COUNT; i++) {
+        const kind = made.dotGeometry.getAttribute("aKind") as THREE.BufferAttribute;
+        const at = target.array as Float32Array;
+        body.surfacePoints(at.subarray(0, DOT_BODY * 3));
+        for (let i = 0; i < DOT_BODY; i++) {
           const from = replay.cameraPoses[CAMERA_ORDER[(i * 7) % CAMERA_ORDER.length]].position;
           src.setXYZ(i, from[0], from[1], from[2]);
+          kind.setX(i, 0);
         }
+        // the spray: a cone of rays from every camera round his chest, each to where it meets the floor or a wall
+        const hx = here.position[0];
+        const hy = here.position[1];
+        const hz = here.position[2];
+        const floor = hy + 0.03;
+        let i = DOT_BODY;
+        for (const id of CAMERA_ORDER) {
+          const o = replay.cameraPoses[id].position;
+          sprayAim.set(hx - o[0], hy + 1.0 - o[1], hz - o[2]).normalize();
+          sprayRight.crossVectors(sprayAim, UP).normalize();
+          sprayUp.crossVectors(sprayRight, sprayAim);
+          for (let row = 0; row < DOT_ROWS; row++) {
+            const ty = Math.tan((0.5 - row / (DOT_ROWS - 1)) * 2 * DOT_CONE[1]);
+            for (let col = 0; col < DOT_COLS; col++, i++) {
+              const tx = Math.tan((col / (DOT_COLS - 1) - 0.5) * 2 * DOT_CONE[0]);
+              dir.copy(sprayAim).addScaledVector(sprayRight, tx).addScaledVector(sprayUp, ty).normalize();
+              src.setXYZ(i, o[0], o[1], o[2]);
+              // does it pass his axis close by, below his head? then it hits him: left to the body dots
+              const flat = dir.x * dir.x + dir.z * dir.z;
+              const near = flat > 1e-6 ? ((hx - o[0]) * dir.x + (hz - o[2]) * dir.z) / flat : 0;
+              const py = o[1] + dir.y * near;
+              if (near > 0 && Math.hypot(o[0] + dir.x * near - hx, o[2] + dir.z * near - hz) < DOT_BODY_RADIUS && py > hy && py < hy + 1.85) {
+                kind.setX(i, 2);
+                continue;
+              }
+              // on to the floor, or to the room's box where that comes first
+              let reach = dir.y < -1e-3 ? (floor - o[1]) / dir.y : Infinity;
+              if (Math.abs(dir.x) > 1e-4) reach = Math.min(reach, Math.max(((dir.x > 0 ? room.max[0] : room.min[0]) - o[0]) / dir.x, 0));
+              if (Math.abs(dir.z) > 1e-4) reach = Math.min(reach, Math.max(((dir.z > 0 ? room.max[2] : room.min[2]) - o[2]) / dir.z, 0));
+              if (!Number.isFinite(reach) || reach < 0.6) {
+                kind.setX(i, 2);
+                continue;
+              }
+              reach -= 0.03;
+              at[3 * i] = o[0] + dir.x * reach;
+              at[3 * i + 1] = o[1] + dir.y * reach;
+              at[3 * i + 2] = o[2] + dir.z * reach;
+              kind.setX(i, 1);
+            }
+          }
+        }
+        target.needsUpdate = true;
         src.needsUpdate = true;
-        dotUniforms.uP.value = build;
-        dotUniforms.uSize.value = 4.2 * (size.height / 720) * (typeof window !== "undefined" ? Math.min(window.devicePixelRatio || 1, 2) : 1);
+        kind.needsUpdate = true;
+        dotShared.uP.value = spray.p;
+        dotShared.uTail.value = spray.alpha;
+        dotShared.uSize.value = 2.4 * (size.height / 720) * Math.min(window.devicePixelRatio || 1, 2);
       }
     }
 
@@ -654,6 +745,7 @@ function Layers() {
     <group raycast={() => null}>
       <group ref={timeline} />
       <points ref={dots} geometry={made.dotGeometry} material={made.dotMaterial} visible={false} frustumCulled={false} renderOrder={8} />
+      <points ref={sprayed} geometry={made.dotGeometry} material={made.sprayMaterial} visible={false} frustumCulled={false} renderOrder={1.5} />
       <sprite ref={now} material={made.nowMaterial} scale={[NOW_SIZE[0], NOW_SIZE[1], 1]} visible={false} renderOrder={7} />
       {CAMERA_ORDER.map((id, i) => (
         <mesh

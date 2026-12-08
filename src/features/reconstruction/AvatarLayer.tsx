@@ -126,7 +126,7 @@ const HOLO_PARS = "uniform float uAvHolo;\nuniform float uAvHoloTime;\nuniform f
  */
 const dotUniforms = { uAvDots: { value: new THREE.Vector2(-1, 9) } };
 /** Screen pixels between two dots, in a picture 720 pixels high. */
-const DOT_PITCH = 11;
+const DOT_PITCH = 7;
 const DOTS_FINISH: HybridFinish = {
   key: "dots",
   uniforms: dotUniforms,
