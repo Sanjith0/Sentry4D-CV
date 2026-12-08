@@ -118,13 +118,19 @@ const holoUniforms = { uAvHolo: { value: 0 }, uAvHoloTime: { value: 0 }, uAvHolo
 const HOLO_PARS = "uniform float uAvHolo;\nuniform float uAvHoloTime;\nuniform float uAvHoloBand;\nuniform float uAvHoloWhite;";
 
 /**
- * Dot-matrix build (demo walkthrough): the body is drawn only inside the dots of a lattice on the screen.
- * uAvDots.x is the build's progress: below 0 or from 1 on the body is whole; in between each dot of the lattice
- * comes up at a moment of its own (lower on the body a little sooner), stands as a round dot, and at the end all
- * of them swell until they close up.
- * uAvDots.y: the lattice's pitch in device pixels. The pixels in the dots are the body's own, footage and all.
+ * Dot-matrix build (demo walkthrough): the body is drawn only inside the dots of a lattice on the screen, and
+ * it is built from the floor up. uAvDots.x is the build's progress: below 0 or from 1 on the body is whole. In
+ * between, a front rises from his feet to his head: at a height it has just reached the dots are specks, below
+ * that they are larger the longer ago it passed, and further down they have closed up into the whole body. So
+ * the body thickens from the ground up until all of it is there. uAvDots.y: the lattice's pitch in device
+ * pixels; uAvDots.z: the floor's height. The pixels in the dots are the body's own, footage and all.
+ * DOT_RISE (shared with the dots that fly in from the cameras, Demo2Scene): of the build's progress, the
+ * front reaches his feet at `from` and takes `climb` to his head (DOT_TALL metres up); a dot comes up within
+ * `scatter` of the front passing and takes `grow` to close up.
  */
-const dotUniforms = { uAvDots: { value: new THREE.Vector2(-1, 9) } };
+export const DOT_RISE = { from: 0.1, climb: 0.56, scatter: 0.04, grow: 0.3 } as const;
+export const DOT_TALL = 1.75;
+const dotUniforms = { uAvDots: { value: new THREE.Vector3(-1, 9, 0) } };
 /** Screen pixels between two dots, in a picture 720 pixels high. */
 const DOT_PITCH = 7;
 const DOTS_FINISH: HybridFinish = {
@@ -133,16 +139,15 @@ const DOTS_FINISH: HybridFinish = {
   vertexPars: "",
   vertexMain: "",
   fragmentPars: /* glsl */ `
-uniform vec2 uAvDots;
+uniform vec3 uAvDots;
 float avDotHash( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }`,
   fill: /* glsl */ `
 if ( uAvDots.x >= 0.0 && uAvDots.x < 1.0 ) {
   vec2 avQ = gl_FragCoord.xy / uAvDots.y;
-  // each dot comes up at a moment of its own and stands as a round dot, clear of its neighbours
-  float avBorn = 0.1 + 0.3 * avDotHash( floor( avQ ) ) + 0.1 * clamp( vAvatarP.y / 1.9, 0.0, 1.0 );
-  float avDot = 0.4 * smoothstep( 0.0, 1.0, ( uAvDots.x - avBorn ) / 0.1 );
-  // then all of them swell together (a radius of 0.71 of the pitch reaches the cell's corners: they have closed up)
-  float avR = avDot + 0.34 * smoothstep( 0.72, 1.0, uAvDots.x );
+  float avUp = clamp( ( vAvatarP.y - uAvDots.z ) / ${DOT_TALL.toFixed(2)}, 0.0, 1.0 );
+  float avBorn = ${DOT_RISE.from.toFixed(2)} + ${DOT_RISE.climb.toFixed(2)} * avUp + ${DOT_RISE.scatter.toFixed(2)} * avDotHash( floor( avQ ) );
+  // (a radius of 0.71 of the pitch reaches the cell's corners: the dots have closed up)
+  float avR = 0.74 * smoothstep( 0.0, 1.0, ( uAvDots.x - avBorn ) / ${DOT_RISE.grow.toFixed(2)} );
   if ( length( fract( avQ ) - 0.5 ) > avR ) discard;
 }`,
 };
@@ -934,7 +939,7 @@ function SubjectAvatar({ subjectId }: { subjectId: string }) {
     holoUniforms.uAvHoloWhite.value = holo > 0 ? demoLook.holoWhite : 0;
     model.xray.visible = xray || holo > 0;
     const dots = demoLook.active && projector ? demoLook.dots : -1;
-    dotUniforms.uAvDots.value.set(dots, Math.max(DOT_PITCH * (size.height / 720), 5) * gl.getPixelRatio());
+    dotUniforms.uAvDots.value.set(dots, Math.max(DOT_PITCH * (size.height / 720), 5) * gl.getPixelRatio(), at.y);
     model.setDots(dots >= 0 && dots < 1);
     // Wireframe view (once the room is shown as one: after the page-load reveal): the handled objects are drawn
     // as wireframes like the room. The cameras whose cut-out of the shown frame contains such an object then keep

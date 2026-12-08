@@ -9,6 +9,7 @@ import { useViewStore } from "../../store/useViewStore";
 import type { CameraId } from "../../types/security";
 import { formatClock } from "../../lib/format";
 import { bakeSources, bakeSubjectPose } from "../reconstruction/avatarBake";
+import { DOT_RISE, DOT_TALL } from "../reconstruction/AvatarLayer";
 import { subjectSample } from "../sentry/SceneActors";
 import { recordingSources } from "./recordingSources";
 import { demoLook } from "./demoLook";
@@ -210,10 +211,10 @@ const DOT_BODY_RADIUS = 0.3;
 /** ...and he is taken to be this tall (m): he is bent over the chair while he is scanned. */
 const DOT_BODY_HEIGHT = 1.6;
 /**
- * Of the build's progress: body dots set off over the first `launch`, the spray's over `sweep`; a flight
- * takes `flight`.
+ * Of the build's progress: the spray's dots set off over `sweep`; a flight takes `flight`. (A body dot sets
+ * off a flight before the build's front reaches its height.)
  */
-const DOT_TIMING = { launch: 0.34, sweep: 0.5, flight: 0.24 } as const;
+const DOT_TIMING = { sweep: 0.5, flight: 0.24 } as const;
 const dotVertex = /* glsl */ `
   attribute vec3 aSrc;
   attribute float aSeed;
@@ -222,10 +223,14 @@ const dotVertex = /* glsl */ `
   uniform float uSize;
   uniform float uTail;
   uniform float uSpray;
+  uniform float uFloor;
   varying float vAlpha;
   void main() {
     float spray = step(0.5, aKind);
-    float u = clamp((uP - aSeed * mix(${DOT_TIMING.launch.toFixed(2)}, ${DOT_TIMING.sweep.toFixed(2)}, spray)) / ${DOT_TIMING.flight.toFixed(2)}, 0.0, 1.0);
+    // a body dot lands as the build's rising front reaches the height it is bound for (DOT_RISE)
+    float lands = ${DOT_RISE.from.toFixed(2)} + ${DOT_RISE.climb.toFixed(2)} * clamp((position.y - uFloor) / ${DOT_TALL.toFixed(2)}, 0.0, 1.0) + ${DOT_RISE.scatter.toFixed(2)} * aSeed;
+    float sets = mix(lands - ${DOT_TIMING.flight.toFixed(2)}, aSeed * ${DOT_TIMING.sweep.toFixed(2)}, spray);
+    float u = clamp((uP - sets) / ${DOT_TIMING.flight.toFixed(2)}, 0.0, 1.0);
     // (slow off the lens, fast into him)
     vec3 p = mix(aSrc, position, u * u * (2.0 - u));
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
@@ -245,7 +250,7 @@ const dotFragment = /* glsl */ `
     gl_FragColor = vec4(mix(uColor, vec3(1.0), 0.45 + 0.45 * (1.0 - d)), vAlpha * (1.0 - smoothstep(0.7, 1.0, d)));
   }
 `;
-const dotShared = { uColor: { value: CYAN }, uP: { value: 0 }, uSize: { value: 2.4 }, uTail: { value: 1 } };
+const dotShared = { uColor: { value: CYAN }, uP: { value: 0 }, uSize: { value: 2.4 }, uTail: { value: 1 }, uFloor: { value: 0 } };
 const dotUniforms = { ...dotShared, uSpray: { value: 0 } };
 const sprayUniforms = { ...dotShared, uP: { value: 0 }, uSpray: { value: 1 } };
 const sprayRay = new THREE.Ray();
@@ -682,6 +687,7 @@ function Layers() {
         target.needsUpdate = true;
         dotShared.uP.value = spray.p;
         sprayUniforms.uP.value = spray.q;
+        if (here) dotShared.uFloor.value = here.position[1];
         dotShared.uTail.value = spray.alpha;
         dotShared.uSize.value = 2.4 * (size.height / 720) * Math.min(window.devicePixelRatio || 1, 2);
       }

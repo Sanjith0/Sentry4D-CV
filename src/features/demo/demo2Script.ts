@@ -383,17 +383,17 @@ export function forecastAt(e: number): { arrow: number; exit: number } {
  * first part of it (FREE_PACE), where his body carries that camera's own pixels (3D + footage, an observed view):
  *   - he arrives in the footage look, in the room's wireframe;
  *   - `xray`: he turns to the X-ray look;
- *   - `dots`: he is scanned back in as a dot matrix: the four cameras spray dots at him, those that hit him
- *     land on his body, the X-ray look thins away, and the body's dots swell until they close up into the
- *     footage look;
- *   - `cloud`: as he stands built, the cameras spray the floor round his feet: a point cloud, with his
+ *   - `dots`: he is scanned back in as a dot matrix, from the floor up: the four cameras spray dots at him,
+ *     which land on his body from his feet to his head, the X-ray look thins away, and the body's dots thicken
+ *     from the ground up until they have closed up into the footage look;
+ *   - `cloud`, at the same moment: the cameras spray the floor round his feet too: a point cloud, with his
  *     shadow in it, that stays through the rest of the shot. It fades slowly over `spray`, once the room has
  *     its texture back (XRAY.out), on into the next beat;
  *   - from there he keeps the footage look, round the window side to CAM 01's line, where the room's texture
  *     comes back and the tracking bracket closes on him (`bracket`).
  * No cut between two looks: the X-ray look comes up over the body over `fade` seconds.
  */
-const FREE_LOOK = { xray: [0.35, 0.95], dots: [0.95, 1.85], cloud: 1.85, spray: [3.95, 5.75], bracket: 3.45, fade: 0.25 } as const;
+const FREE_LOOK = { xray: [0.35, 1.85], dots: [1.85, 2.75], cloud: 1.85, spray: [3.95, 5.75], bracket: 3.6, fade: 0.25 } as const;
 
 export function lookStateAt(e: number): LookState {
   const base: LookState = {
@@ -429,7 +429,7 @@ export function lookStateAt(e: number): LookState {
     if (r < L.dots[1]) {
       // the dot-matrix build: the X-ray look thins away as the dots land, and is gone before they close up
       const p = span(r, L.dots[0], L.dots[1]);
-      const left = 1 - smooth(span(p, 0.2, 0.62));
+      const left = 1 - smooth(span(p, 0.1, 0.7));
       return { ...base, xray: left > 0, hologram: left, holoStyle: 1, holoBand: 2.1, dots: p, name: "footage", bracket };
     }
     return { ...base, name: "footage", bracket };
@@ -864,11 +864,11 @@ const FREE_FOV = 55;
 const AIM_UP = 0.74;
 /**
  * Its pace: the share of the way round him (0 on CAM 04's line, 1 on CAM 01's) at seconds from the beat. It
- * never stands still: while he is built (FREE_LOOK: footage, X-ray, the dot matrix) it drifts steadily off
- * CAM 04's line, to some 14 degrees from it as the build ends, near enough that his body still carries that
- * camera's pixels; then it goes round the window side and settles onto CAM 01's line.
+ * never stands still: through the X-ray look and the first half of the build (FREE_LOOK) it drifts steadily
+ * off CAM 04's line, to some 14 degrees from it, near enough that his body still carries that camera's pixels;
+ * then it goes round the window side and settles onto CAM 01's line.
  */
-const FREE_PACE = { at: [0, 1.85, 3.45, 4.4], share: [0, 0.1, 0.92, 1] } as const;
+const FREE_PACE = { at: [0, 2.4, 3.65, 4.4], share: [0, 0.1, 0.92, 1] } as const;
 /**
  * The cameras' dots at demo time e (drawn in the scene), or null. `p`: the dot-matrix build's progress (the
  * dots that fly to his body), counted on past 1; `q`: the same clock for the spray at the floor round him,
