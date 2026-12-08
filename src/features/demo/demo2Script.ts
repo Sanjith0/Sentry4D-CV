@@ -261,9 +261,12 @@ const TIMELINE = { cam: [BEAT.stats - 0.2, BEAT.stats + 1.0], wire: [BEAT.stats 
 /**
  * Free camera: the room turns to its wireframe first, while he keeps his footage look (the textured him in the
  * wireframe room, as the shot goes round him); then he turns to the X-ray look too (FREEZE_LOOKS). The room's
- * texture comes back as that look goes.
+ * texture comes back as that look goes. The wireframe is there as the free camera sets off: the shot is still
+ * on CAM 04's line of sight then, where his body is that camera's own picture of him (an observed view), and
+ * it is from there that the textured him is seen in the wireframe room, before the shot has gone far round
+ * him to sides the cameras see less of.
  */
-const XRAY = { in: [BEAT.free + 0.3, BEAT.free + 0.85], out: [BEAT.free + 3.1, BEAT.free + 3.7] } as const;
+const XRAY = { in: [BEAT.free - 0.5, BEAT.free + 0.05], out: [BEAT.free + 3.1, BEAT.free + 3.7] } as const;
 
 export function buildAt(e: number, floorY: number, topY: number): BuildState {
   const y0 = floorY - 0.16;
@@ -387,7 +390,7 @@ export function forecastAt(e: number): { arrow: number; exit: number } {
  * waits until the room has stood in its wireframe round the textured him for a good second (XRAY).
  */
 export const FREEZE_LOOKS: { name: DemoLookName; at: number }[] = [
-  { name: "xray", at: BEAT.free + 2.0 },
+  { name: "xray", at: BEAT.free + 1.2 },
   { name: "footage", at: BEAT.free + 3.3 },
 ];
 const look = (name: DemoLookName) => FREEZE_LOOKS.find((l) => l.name === name)!.at;
