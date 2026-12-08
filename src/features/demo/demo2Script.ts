@@ -400,7 +400,7 @@ export function forecastAt(e: number): { arrow: number; exit: number } {
  *     comes back and the tracking bracket closes on him (`bracket`).
  * No cut between two looks: the X-ray look comes up over the body over `fade` seconds.
  */
-const FREE_LOOK = { xray: [0.35, 1.15], dots: [1.15, 2.05], cloud: 1.15, spray: [3.95, 5.75], bracket: 3.6, fade: 0.25 } as const;
+const FREE_LOOK = { xray: [0.35, 1.15], dots: [1.15, 2.65], cloud: 1.15, spray: [3.95, 5.75], bracket: 3.6, fade: 0.25 } as const;
 
 export function lookStateAt(e: number): LookState {
   const base: LookState = {
@@ -886,12 +886,13 @@ const FREE_PACE = { at: [0, 0.6, 3.8, 4.4], share: [0, 0.06, 0.94, 1] } as const
  */
 /** Incident time the cameras' spray is aimed by: where he stands as the build sets off. */
 export const dotScanTime = () => incidentTime(BEAT.free + FREE_LOOK.dots[0]);
+const SPRAY_PACE = 0.9;
 export function dotSprayAt(e: number): { p: number; q: number; alpha: number } | null {
   const r = e - BEAT.free;
   const L = FREE_LOOK;
   if (r < L.dots[0] || r >= L.spray[1]) return null;
-  const length = L.dots[1] - L.dots[0];
-  return { p: (r - L.dots[0]) / length, q: (r - L.cloud) / length, alpha: 1 - smooth(span(r, L.spray[0], L.spray[1])) };
+  // (the floor's spray keeps its own pace, SPRAY_PACE seconds for one unit of its clock, however long his build takes)
+  return { p: (r - L.dots[0]) / (L.dots[1] - L.dots[0]), q: (r - L.cloud) / SPRAY_PACE, alpha: 1 - smooth(span(r, L.spray[0], L.spray[1])) };
 }
 
 /** A CCTV camera's line of sight to his chest, as seen from him (az unwrapped next to `near`). */
