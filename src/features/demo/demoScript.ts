@@ -420,6 +420,11 @@ export interface LookState {
   hideSubject: boolean;
   /** Which look chip is lit during the freeze orbit. */
   name: DemoLookName | null;
+  /**
+   * 0..1: his body is being built as a dot matrix (dots fly in from the cameras, land on him and swell until
+   * they close up into the footage look); left out: no such build.
+   */
+  dots?: number;
 }
 
 const look = (name: DemoLookName) => FREEZE_LOOKS.find((l) => l.name === name)!.at;

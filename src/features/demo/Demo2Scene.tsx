@@ -5,11 +5,11 @@ import { useReplayStore } from "../../store/useReplayStore";
 import { useViewStore } from "../../store/useViewStore";
 import type { CameraId } from "../../types/security";
 import { formatClock } from "../../lib/format";
-import { bakeSubjectPose } from "../reconstruction/avatarBake";
+import { bakeSources, bakeSubjectPose } from "../reconstruction/avatarBake";
 import { subjectSample } from "../sentry/SceneActors";
 import { recordingSources } from "./recordingSources";
 import { demoLook } from "./demoLook";
-import { DIMENSION_OFFSET, dimensionLines, dimensionsAt, FORECAST_HORIZON, forecastAt, ghostAt, GHOST_TIMES, nowAt, RAY_CLEAR, raysAt, stampsAt } from "./demo2Script";
+import { DIMENSION_OFFSET, dimensionLines, dimensionsAt, dotBuildAt, FORECAST_HORIZON, forecastAt, ghostAt, GHOST_TIMES, nowAt, RAY_CLEAR, raysAt, stampsAt } from "./demo2Script";
 import { CAMERA_ORDER, DEMO_SUBJECT } from "./demoScript";
 import { roomSize } from "./roomSize";
 import { useDemoStore } from "./useDemoStore";
@@ -167,6 +167,41 @@ function makeGhost(t: number): Ghost | null {
     },
   };
 }
+
+/**
+ * The dot-matrix build's dots: each sets off from one of the four cameras (aSrc) at a moment of its own
+ * (aSeed), flies to a point on his body as it is posed now (position) and goes out as it lands; the body's own
+ * dots come up there (AvatarLayer's DOTS_FINISH). uP: the build's progress, 0..1.
+ */
+const DOT_COUNT = 2600;
+/** Of the build's progress: the dots set off over the first `launch`, a flight takes `flight`. All have landed at their sum. */
+const DOT_TIMING = { launch: 0.34, flight: 0.24 } as const;
+const dotVertex = /* glsl */ `
+  attribute vec3 aSrc;
+  attribute float aSeed;
+  uniform float uP;
+  uniform float uSize;
+  varying float vAlpha;
+  void main() {
+    float u = clamp((uP - aSeed * ${DOT_TIMING.launch.toFixed(2)}) / ${DOT_TIMING.flight.toFixed(2)}, 0.0, 1.0);
+    // (slow off the lens, fast into him)
+    vec3 p = mix(aSrc, position, u * u * (2.0 - u));
+    vec4 mv = modelViewMatrix * vec4(p, 1.0);
+    gl_Position = projectionMatrix * mv;
+    gl_PointSize = clamp(uSize * 3.0 / max(-mv.z, 0.3), 1.5, uSize * 2.5);
+    vAlpha = smoothstep(0.0, 0.06, u) * (1.0 - smoothstep(0.93, 1.0, u));
+  }
+`;
+const dotFragment = /* glsl */ `
+  uniform vec3 uColor;
+  varying float vAlpha;
+  void main() {
+    float d = length(gl_PointCoord - 0.5) * 2.0;
+    if (d > 1.0 || vAlpha <= 0.0) discard;
+    gl_FragColor = vec4(mix(uColor, vec3(1.0), 0.55 * (1.0 - d)), vAlpha * (1.0 - smoothstep(0.55, 1.0, d)));
+  }
+`;
+const dotUniforms = { uColor: { value: CYAN }, uP: { value: 0 }, uSize: { value: 4 } };
 
 const beamVertex = /* glsl */ `
   varying vec2 vUv;
@@ -361,6 +396,7 @@ function Layers() {
   const timeline = useRef<THREE.Group>(null);
   const now = useRef<THREE.Sprite>(null);
   const ghosts = useRef<(Ghost | null)[]>(GHOST_TIMES.map(() => null));
+  const dots = useRef<THREE.Points>(null);
   useEffect(() => {
     const list = ghosts.current;
     return () => {
@@ -385,6 +421,18 @@ function Layers() {
       ringsMaterial: shader(ringsFragment, floorVertex, ringsUniforms),
       routeMaterial: shader(routeFragment, floorVertex, routeUniforms),
       nowMaterial: new THREE.SpriteMaterial({ map: stampTexture("NOW", true), transparent: true, depthTest: false, depthWrite: false, toneMapped: false, opacity: 0 }),
+      dotGeometry: (() => {
+        const g = new THREE.BufferGeometry();
+        g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(DOT_COUNT * 3), 3).setUsage(THREE.DynamicDrawUsage));
+        g.setAttribute("aSrc", new THREE.BufferAttribute(new Float32Array(DOT_COUNT * 3), 3).setUsage(THREE.DynamicDrawUsage));
+        // (a fixed scatter: the same dot sets off at the same moment every time the walkthrough is played or stepped)
+        const seed = new Float32Array(DOT_COUNT);
+        for (let i = 0; i < DOT_COUNT; i++) seed[i] = (Math.sin(i * 12.9898) * 43758.5453) % 1;
+        for (let i = 0; i < DOT_COUNT; i++) seed[i] = Math.abs(seed[i]);
+        g.setAttribute("aSeed", new THREE.BufferAttribute(seed, 1));
+        return g;
+      })(),
+      dotMaterial: new THREE.ShaderMaterial({ vertexShader: dotVertex, fragmentShader: dotFragment, uniforms: dotUniforms, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }),
     };
   }, []);
   useEffect(
@@ -396,6 +444,8 @@ function Layers() {
       for (const m of [...made.rayMaterials, made.arrowMaterial, made.pinMaterial, made.ringsMaterial, made.routeMaterial]) m.dispose();
       made.nowMaterial.map?.dispose();
       made.nowMaterial.dispose();
+      made.dotGeometry.dispose();
+      made.dotMaterial.dispose();
     },
     [made],
   );
@@ -472,6 +522,27 @@ function Layers() {
       now.current.visible = alpha > 0.004;
       now.current.material.opacity = alpha;
       if (here) now.current.position.set(here.position[0], here.position[1] + STAMP_Y + NOW_LIFT, here.position[2]);
+    }
+
+    // ---- the dot-matrix build: dots from the four cameras to his body as it is posed in this frame
+    if (dots.current) {
+      const build = here ? dotBuildAt(e) : -1;
+      const body = build >= 0 ? Object.values(bakeSources.get(DEMO_SUBJECT)?.models ?? {}).find((m) => m !== "failed" && m.root.visible) : undefined;
+      dots.current.visible = !!body && body !== "failed";
+      if (body && body !== "failed") {
+        const target = made.dotGeometry.getAttribute("position") as THREE.BufferAttribute;
+        const src = made.dotGeometry.getAttribute("aSrc") as THREE.BufferAttribute;
+        body.surfacePoints(target.array as Float32Array);
+        target.needsUpdate = true;
+        // each dot comes from the camera it is nearest in turn (four interleaved streams)
+        for (let i = 0; i < DOT_COUNT; i++) {
+          const from = replay.cameraPoses[CAMERA_ORDER[(i * 7) % CAMERA_ORDER.length]].position;
+          src.setXYZ(i, from[0], from[1], from[2]);
+        }
+        src.needsUpdate = true;
+        dotUniforms.uP.value = build;
+        dotUniforms.uSize.value = 4.2 * (size.height / 720) * (typeof window !== "undefined" ? Math.min(window.devicePixelRatio || 1, 2) : 1);
+      }
     }
 
     // ---- sight lines: from every camera whose recording has him now, to his chest
@@ -582,6 +653,7 @@ function Layers() {
   return (
     <group raycast={() => null}>
       <group ref={timeline} />
+      <points ref={dots} geometry={made.dotGeometry} material={made.dotMaterial} visible={false} frustumCulled={false} renderOrder={8} />
       <sprite ref={now} material={made.nowMaterial} scale={[NOW_SIZE[0], NOW_SIZE[1], 1]} visible={false} renderOrder={7} />
       {CAMERA_ORDER.map((id, i) => (
         <mesh

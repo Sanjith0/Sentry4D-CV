@@ -17,6 +17,8 @@ export const demoLook = {
   holoWhite: 0,
   /** World height of the hologram's bright band. */
   holoBand: -10,
+  /** 0..1: the body is being built as a dot matrix (LookState.dots); -1: it is not. */
+  dots: -1,
   /** The scene's own floating tags on the subject are left out (the overlay labels it instead). */
   hideTags: false,
   /** The scene's own tag on the subject is moved up by this many pixels (seen from far it would sit on him). */

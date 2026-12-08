@@ -117,6 +117,36 @@ function formShade(variant: "body" | "flat" | "xray", after = "") {
 const holoUniforms = { uAvHolo: { value: 0 }, uAvHoloTime: { value: 0 }, uAvHoloBand: { value: -10 }, uAvHoloWhite: { value: 0 } };
 const HOLO_PARS = "uniform float uAvHolo;\nuniform float uAvHoloTime;\nuniform float uAvHoloBand;\nuniform float uAvHoloWhite;";
 
+/**
+ * Dot-matrix build (demo walkthrough): the body is drawn only inside the dots of a lattice on the screen.
+ * uAvDots.x is the build's progress: below 0 or from 1 on the body is whole; in between each dot of the lattice
+ * comes up at a moment of its own (lower on the body a little sooner), stands as a round dot, and at the end all
+ * of them swell until they close up.
+ * uAvDots.y: the lattice's pitch in device pixels. The pixels in the dots are the body's own, footage and all.
+ */
+const dotUniforms = { uAvDots: { value: new THREE.Vector2(-1, 9) } };
+/** Screen pixels between two dots, in a picture 720 pixels high. */
+const DOT_PITCH = 11;
+const DOTS_FINISH: HybridFinish = {
+  key: "dots",
+  uniforms: dotUniforms,
+  vertexPars: "",
+  vertexMain: "",
+  fragmentPars: /* glsl */ `
+uniform vec2 uAvDots;
+float avDotHash( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }`,
+  fill: /* glsl */ `
+if ( uAvDots.x >= 0.0 && uAvDots.x < 1.0 ) {
+  vec2 avQ = gl_FragCoord.xy / uAvDots.y;
+  // each dot comes up at a moment of its own and stands as a round dot, clear of its neighbours
+  float avBorn = 0.1 + 0.3 * avDotHash( floor( avQ ) ) + 0.1 * clamp( vAvatarP.y / 1.9, 0.0, 1.0 );
+  float avDot = 0.4 * smoothstep( 0.0, 1.0, ( uAvDots.x - avBorn ) / 0.1 );
+  // then all of them swell together (a radius of 0.71 of the pitch reaches the cell's corners: they have closed up)
+  float avR = avDot + 0.34 * smoothstep( 0.72, 1.0, uAvDots.x );
+  if ( length( fract( avQ ) - 0.5 ) > avR ) discard;
+}`,
+};
+
 /** `finish`: a look on top of the form term (a metal object's sheen), the same one its footage-on-model material fills with. */
 function shadeMaterial(mat: THREE.MeshBasicMaterial, variant: "body" | "flat" | "xray", finish: HybridFinish | null = null) {
   mat.onBeforeCompile = (shader) => {
@@ -333,6 +363,13 @@ export interface AvatarModel {
    * `strength` 0..1; `hideBody` leaves out the textured body, so only the shell shows. (0, false) = normal.
    */
   setHologram: (strength: number, hideBody: boolean) => void;
+  /** Demo walkthrough: the body is being built as a dot matrix (the footage's loose rim card is left out meanwhile). */
+  setDots: (on: boolean) => void;
+  /**
+   * Points on the body as it is posed right now, in room coordinates: fills `out` (x, y, z per point) with
+   * vertices spread evenly over the mesh's vertex list. The same slot is the same vertex every call.
+   */
+  surfacePoints: (out: Float32Array) => void;
   /** Pose the skeleton for a time on the baked clip (seconds). Idempotent and history-free. */
   setTime: (clipTime: number) => void;
   /**
@@ -520,7 +557,7 @@ async function loadAvatarModel(url: string, subjectId: string, motion: AvatarMot
 
   // Footage-on-model look: same mesh, a second material that samples the cameras of the shown frame.
   const projector = motion.projection ? new HybridProjector(motion.projection) : null;
-  const hybrid = projector?.surfaceMaterial(params, formShade(variant)) ?? null;
+  const hybrid = projector?.surfaceMaterial(params, formShade(variant), undefined, DOTS_FINISH) ?? null;
   if (projector && hybrid) {
     projector.addOccluder(mesh, hybrid.own);
     projector.fringe.visible = false;
@@ -564,8 +601,9 @@ async function loadAvatarModel(url: string, subjectId: string, motion: AvatarMot
   root.visible = false;
   let holo = 0;
   let bodyHidden = false;
+  let dotted = false;
   const showFringe = () => {
-    if (projector) projector.fringe.visible = look === "hybrid" && !!hybrid && !bodyHidden;
+    if (projector) projector.fringe.visible = look === "hybrid" && !!hybrid && !bodyHidden && !dotted;
   };
   return {
     root,
@@ -599,6 +637,22 @@ async function loadAvatarModel(url: string, subjectId: string, motion: AvatarMot
         bodyMat.colorWrite = !hideBody;
         if (hybrid) hybrid.material.colorWrite = !hideBody;
         showFringe();
+      }
+    },
+    setDots: (on) => {
+      if (on === dotted) return;
+      dotted = on;
+      showFringe();
+    },
+    surfacePoints: (out) => {
+      const count = mesh.geometry.getAttribute("position").count;
+      const n = out.length / 3;
+      root.updateMatrixWorld(true);
+      for (let j = 0; j < n; j++) {
+        mesh.getVertexPosition(Math.min(Math.floor(((j + 0.5) * count) / n), count - 1), bakePoint).applyMatrix4(mesh.matrixWorld);
+        out[3 * j] = bakePoint.x;
+        out[3 * j + 1] = bakePoint.y;
+        out[3 * j + 2] = bakePoint.z;
       }
     },
     setTime,
@@ -769,7 +823,7 @@ function SubjectAvatar({ subjectId }: { subjectId: string }) {
     [setStatus, subjectId],
   );
 
-  useFrame(({ gl, camera }) => {
+  useFrame(({ gl, camera, size }) => {
     // The look is read here, not rendered: a change of mode lands in the frame it is made in, together with
     // everything else that frame sets (no frame with the old body in the new look).
     const mode = useViewStore.getState().subjectRenderMode;
@@ -879,6 +933,9 @@ function SubjectAvatar({ subjectId }: { subjectId: string }) {
     holoUniforms.uAvHoloBand.value = demoLook.holoBand;
     holoUniforms.uAvHoloWhite.value = holo > 0 ? demoLook.holoWhite : 0;
     model.xray.visible = xray || holo > 0;
+    const dots = demoLook.active && projector ? demoLook.dots : -1;
+    dotUniforms.uAvDots.value.set(dots, Math.max(DOT_PITCH * (size.height / 720), 5) * gl.getPixelRatio());
+    model.setDots(dots >= 0 && dots < 1);
     // Wireframe view (once the room is shown as one: after the page-load reveal): the handled objects are drawn
     // as wireframes like the room. The cameras whose cut-out of the shown frame contains such an object then keep
     // its pixels off the person.

@@ -327,6 +327,7 @@ export function DemoDirector() {
     demoLook.holoStyle = look.holoStyle;
     demoLook.holoWhite = look.holoWhite ?? 0;
     demoLook.holoBand = bounds.min[1] + look.holoBand;
+    demoLook.dots = look.dots ?? -1;
     demoLook.hideTags = look.hideTags;
     demoLook.hideTrail = look.hideTrail;
     demoLook.hideSubject = look.hideSubject;
@@ -517,6 +518,7 @@ export function DemoDirector() {
     demoLook.hideBody = false;
     demoLook.holoStyle = 0;
     demoLook.holoWhite = 0;
+    demoLook.dots = -1;
     demoLook.coverage = 1;
     demoLook.hideTags = false;
     demoLook.hideTrail = false;
