@@ -262,10 +262,11 @@ const RISE = [WALK_FROM, WALK_FROM + 1.9] as const;
 const TIMELINE = { cam: [BEAT.stats - 0.2, BEAT.stats + 1.0], wire: [BEAT.stats + 0.1, BEAT.stats + 0.7] } as const;
 /**
  * Free camera: the room is in its wireframe while the shot is with him on CAM 04's line and goes round him
- * (his looks on the way: FREE_LOOK). It is there as the free camera sets off; its texture comes back as the
- * shot comes onto CAM 01's line, its last.
+ * (his looks on the way: FREE_LOOK). It is there as the free camera sets off, and stays through his build and
+ * for a while with him built in it, in the point cloud; its texture comes back as the shot rests on CAM 01's
+ * line, its last, and is whole just after the next beat has begun.
  */
-const XRAY = { in: [BEAT.free - 0.5, BEAT.free + 0.05], out: [BEAT.free + 3.3, BEAT.free + 3.9] } as const;
+const XRAY = { in: [BEAT.free - 0.5, BEAT.free + 0.05], out: [BEAT.free + 4.1, BEAT.free + 4.7] } as const;
 
 export function buildAt(e: number, floorY: number, topY: number): BuildState {
   const y0 = floorY - 0.16;
@@ -400,7 +401,7 @@ export function forecastAt(e: number): { arrow: number; exit: number } {
  *     comes back and the tracking bracket closes on him (`bracket`).
  * No cut between two looks: the X-ray look comes up over the body over `fade` seconds.
  */
-const FREE_LOOK = { xray: [0.35, 1.15], dots: [1.15, 2.65], cloud: 1.15, spray: [3.95, 5.75], bracket: 3.6, fade: 0.25 } as const;
+const FREE_LOOK = { xray: [0.35, 1.15], dots: [1.15, 3.25], cloud: 1.15, spray: [4.75, 6.55], bracket: 3.6, fade: 0.25 } as const;
 
 export function lookStateAt(e: number): LookState {
   const base: LookState = {
