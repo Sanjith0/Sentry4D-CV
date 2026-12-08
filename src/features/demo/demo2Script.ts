@@ -1,7 +1,6 @@
 import { CCTV_ASPECT } from "../../config/cctv";
 import type { CameraId, Vec3 } from "../../types/security";
 import {
-  CAMERA_ORDER,
   clamp01,
   easeInOut,
   easeOut,
@@ -58,8 +57,9 @@ import {
  *                   recording of the camera whose line the shot is on, in step. From 12.75 he is at the
  *                   table; the replay goes on at the same pace while the shot moves in on CAM 04's line
  *  13.95 FREE CAM   "Any angle. Any moment."  the same shot and the same replay, no cut: round him from
- *                   CAM 04's line of sight to CAM 01's as he steps from the table to the chair, bends to it,
- *                   lifts it and turns (3D + footage, the same in the wireframe room, X-ray there, 3D + footage); from 16.24
+ *                   CAM 04's line of sight past CAM 03's, over his far side, past CAM 02's to CAM 01's as he
+ *                   steps from the table to the chair, bends to it, lifts it and turns. The room is its
+ *                   wireframe; he is 3D + footage on each camera's line and X-ray between them; from 16.24
  *                   the pace eases down to half speed, which it has reached as he stands turned to CAM 01
  *  18.35 PREDICT    "Subject's next move. Predicted."  he walks off; the camera swings out over the window
  *                   wall to a view that holds him and the door and closes in as he nears it: forecast arrow,
@@ -259,14 +259,11 @@ const RISE = [WALK_FROM, WALK_FROM + 1.1] as const;
 /** The timeline: the camera's way back out to the whole room, and the room's texture dissolving on the way. */
 const TIMELINE = { cam: [BEAT.stats - 0.2, BEAT.stats + 1.0], wire: [BEAT.stats + 0.1, BEAT.stats + 0.7] } as const;
 /**
- * Free camera: the room turns to its wireframe first, while he keeps his footage look (the textured him in the
- * wireframe room, as the shot goes round him); then he turns to the X-ray look too (FREEZE_LOOKS). The room's
- * texture comes back as that look goes. The wireframe is there as the free camera sets off: the shot is still
- * on CAM 04's line of sight then, where his body is that camera's own picture of him (an observed view), and
- * it is from there that the textured him is seen in the wireframe room, before the shot has gone far round
- * him to sides the cameras see less of.
+ * Free camera: the room is in its wireframe while the shot goes round him (he flips between his footage look
+ * and the X-ray look on the way: FREE_XRAY). It is there as the free camera sets off, still on CAM 04's line
+ * of sight; its texture comes back as the shot comes onto CAM 01's line, its last.
  */
-const XRAY = { in: [BEAT.free - 0.5, BEAT.free + 0.05], out: [BEAT.free + 3.1, BEAT.free + 3.7] } as const;
+const XRAY = { in: [BEAT.free - 0.5, BEAT.free + 0.05], out: [BEAT.free + 3.4, BEAT.free + 3.95] } as const;
 
 export function buildAt(e: number, floorY: number, topY: number): BuildState {
   const y0 = floorY - 0.16;
@@ -384,16 +381,24 @@ export function forecastAt(e: number): { arrow: number; exit: number } {
 // ---------------------------------------------------------------- subject look
 
 /**
- * The free camera's looks. It arrives in the tracking shot's (3D + footage: his body carries the cameras' own
- * pixels) and keeps it, so that nothing about him changes as the caption does. Then, each from `at` on, two
- * more of the viewer's own modes: X-ray, and 3D + footage again under the tracking bracket. The X-ray look
- * waits until the room has stood in its wireframe round the textured him for a good second (XRAY).
+ * The free camera's looks. Its shot goes round him from one camera's line of sight to the next (FREE_E): on a
+ * camera's line his body carries that camera's own pixels (3D + footage, an observed view), and between two of
+ * them, where no camera sees the side of him the shot looks at, he is the X-ray look. So he flips: footage on
+ * CAM 04's line, X-ray, footage on CAM 03's, X-ray over his far side, footage on CAM 02's, X-ray, footage on
+ * CAM 01's. FREE_XRAY: the spans of the X-ray look, in seconds from the beat (they lie between the shot's
+ * slow passes of the lines).
  */
-export const FREEZE_LOOKS: { name: DemoLookName; at: number }[] = [
-  { name: "xray", at: BEAT.free + 1.2 },
-  { name: "footage", at: BEAT.free + 3.3 },
+const FREE_XRAY: readonly (readonly [number, number])[] = [
+  [0.5, 0.95],
+  [1.45, 2.6],
+  [3.1, 3.5],
 ];
-const look = (name: DemoLookName) => FREEZE_LOOKS.find((l) => l.name === name)!.at;
+export const FREEZE_LOOKS: { name: DemoLookName; at: number }[] = FREE_XRAY.flatMap(([a, b]) => [
+  { name: "xray" as const, at: BEAT.free + a },
+  { name: "footage" as const, at: BEAT.free + b },
+]);
+/** From here on he keeps the footage look: on CAM 01's line, under the tracking bracket. */
+const LAST_LOOK = BEAT.free + FREE_XRAY[FREE_XRAY.length - 1][1];
 
 export function lookStateAt(e: number): LookState {
   const base: LookState = {
@@ -416,10 +421,13 @@ export function lookStateAt(e: number): LookState {
   // pixels of the cameras that see him, and the tracking shot goes from one of their lines of sight to the
   // next (see trackCamera). (Not the 3D-model look in between: its one texture, fused over the whole clip, is
   // soft, and coming from the cameras' own pixels he would turn blurry in the middle of the shot.)
-  if (e < look("xray")) return base;
-  if (e < look("footage")) return { ...base, xray: true, hologram: 1, hideBody: true, holoStyle: 1, holoBand: lerp(-0.25, 2.1, span(e, look("xray"), look("footage") - 0.1)), name: "xray" };
-  // on CAM 01's line of sight the body carries that camera's own pixels; the tracking bracket closes on him
-  if (e < BEAT.predict) return { ...base, name: "footage", bracket: easeOut(span(e, look("footage") + 0.15, look("footage") + 0.5)) * (1 - span(e, BEAT.predict - 0.25, BEAT.predict)) };
+  if (e < BEAT.free) return base;
+  // between two cameras' lines: the X-ray look (its bright band runs up him once in each span)
+  for (const [a, b] of FREE_XRAY) {
+    if (e >= BEAT.free + a && e < BEAT.free + b) return { ...base, xray: true, hologram: 1, hideBody: true, holoStyle: 1, holoBand: lerp(-0.25, 2.1, span(e, BEAT.free + a, BEAT.free + b - 0.1)), name: "xray" };
+  }
+  // on a camera's line of sight the body carries that camera's own pixels; on the last, CAM 01's, the tracking bracket closes on him
+  if (e < BEAT.predict) return { ...base, name: e < BEAT.free + FREE_XRAY[0][0] ? null : "footage", bracket: easeOut(span(e, LAST_LOOK + 0.15, LAST_LOOK + 0.5)) * (1 - span(e, BEAT.predict - 0.25, BEAT.predict)) };
   if (e < BEAT.stats + 0.1) return base;
   // the timeline: the real, textured him in a white outline, among the cyan holograms of where he has been
   return { ...base, mode: "model", hologram: NOW_GLOW * smooth(span(e, BEAT.stats + 0.1, BEAT.stats + 0.5)), holoStyle: 1, holoWhite: 1 };
@@ -844,14 +852,21 @@ function flyOut(e: number, ctx: DemoContext): DemoCam {
   return pushed(cam, e, ctx);
 }
 
-/** The free camera: metres from him at its start (CAM 04's line of sight), half way round, and at its end (CAM 01's). */
-const FREE_D = [3.5, 3.0, 3.3] as const;
+/** The free camera: metres from him on CAM 04's line of sight (its start), CAM 03's, over his far side, on CAM 02's and on CAM 01's (its end). */
+const FREE_D = [3.5, 3.4, 3.6, 3.4, 3.3] as const;
 /** Its field of view at its start, and how far above his feet it aims (below his chest: he stands in the upper part of the picture, clear of the caption). */
 const FREE_FOV = 55;
 const AIM_UP = 0.74;
-/** Per degree near a recording camera's bearing the free camera spends (1 + LINGER x closeness) as long. */
-const LINGER = 1.6;
-const LINGER_SIGMA = 14;
+/**
+ * Its stations: 0 CAM 04's line of sight, 1 CAM 03's, 2 over his far side (the side of the orange wall, which
+ * no camera looks at: degrees above him there, and no nearer that wall than `wall` metres), 3 CAM 02's,
+ * 4 CAM 01's. FREE_U is where among them the shot is at the demo times FREE_E (seconds from the beat): it
+ * passes each line slowly (there his body is that camera's own footage) and hurries across the stretches
+ * between them, most of all over his far side.
+ */
+const FREE_E = [0, 0.45, 1.0, 1.4, 2.05, 2.65, 3.05, 3.55, 4.4].map((x) => BEAT.free + x);
+const FREE_U = [0, 0.06, 0.93, 1.07, 2, 2.93, 3.07, 3.94, 4] as const;
+const FREE_TOP = { el: 58, wall: 1.05 } as const;
 
 /** A CCTV camera's line of sight to his chest, as seen from him (az unwrapped next to `near`). */
 function sightOf(id: CameraId, chest: Vec3, ctx: DemoContext, near: number) {
@@ -860,59 +875,26 @@ function sightOf(id: CameraId, chest: Vec3, ctx: DemoContext, near: number) {
 }
 
 /**
- * Share 0..1 of the way round him at share `u` of the free camera's time, re-paced so that it lingers where it
- * looks along a recording camera's line of sight (there the body is that camera's own footage) and hurries
- * across the stretch between them.
+ * Free camera at demo time `e`: from CAM 04's line of sight round the far end of the room to CAM 03's, over
+ * his far side to CAM 02's and on to CAM 01's, which he has turned to face by then. Four observed views on
+ * the way (see FREEZE_LOOKS).
  */
-function lingered(u: number, a0: number, a1: number, centre: Vec3, ctx: DemoContext): number {
-  if (u <= 0) return 0;
-  if (u >= 1) return 1;
-  const bearings: { az: number; w: number }[] = [];
-  for (const id of CAMERA_ORDER) {
-    const w = ctx.sources ? (ctx.sources[id] ?? 0) : 1;
-    if (w <= 0.001) continue;
-    const p = ctx.poses[id].position;
-    bearings.push({ az: Math.atan2(p[0] - centre[0], p[2] - centre[2]) / DEG, w });
-  }
-  const g = (a: number) => {
-    let k = 1;
-    for (const b of bearings) {
-      const d = unwrap(b.az, a) - a;
-      k += LINGER * b.w * Math.exp(-0.5 * (d / LINGER_SIGMA) ** 2);
-    }
-    return k;
-  };
-  const n = 240;
-  const G = new Float64Array(n + 1);
-  let prev = g(a0);
-  for (let i = 1; i <= n; i++) {
-    const cur = g(lerp(a0, a1, i / n));
-    G[i] = G[i - 1] + 0.5 * (prev + cur);
-    prev = cur;
-  }
-  const want = G[n] * u;
-  let lo = 0;
-  let hi = n;
-  while (hi - lo > 1) {
-    const mid = (lo + hi) >> 1;
-    if (G[mid] <= want) lo = mid;
-    else hi = mid;
-  }
-  return (lo + (G[hi] > G[lo] ? (want - G[lo]) / (G[hi] - G[lo]) : 0)) / n;
-}
-
-/**
- * Free camera at share `u` of its time: from CAM 04's line of sight round the window side to CAM 01's, which he
- * has turned to face by then (there his body carries that camera's own pixels).
- */
-function freeCamera(u: number, ctx: DemoContext): DemoCam {
+function freeCamera(e: number, ctx: DemoContext): DemoCam {
   const feet = ctx.live ?? ctx.subject;
   const chest = chestOf(feet);
-  const from = sightOf("cam4", chest, ctx, 340);
-  const to = sightOf("cam1", chest, ctx, 200);
-  const w = lingered(u, from.az, to.az, ctx.subject, ctx);
-  const d = pchip([0, 0.5, 1], FREE_D, w);
-  return { p: fromPolar(chest, lerp(from.az, to.az, w), lerp(from.el, to.el, w), d), t: [feet[0], feet[1] + AIM_UP, feet[2]], roll: 0, fov: lerp(FREE_FOV, 52, w) };
+  const u = pchip(FREE_E, FREE_U, e);
+  const s4 = sightOf("cam4", chest, ctx, 340);
+  const s3 = sightOf("cam3", chest, ctx, s4.az + 40);
+  const s2 = sightOf("cam2", chest, ctx, s3.az + 150);
+  const s1 = sightOf("cam1", chest, ctx, s2.az + 30);
+  const xs = [0, 1, 2, 3, 4];
+  const az = pchip(xs, [s4.az, s3.az, (s3.az + s2.az) / 2, s2.az, s1.az], u);
+  const el = pchip(xs, [s4.el, s3.el, FREE_TOP.el, s2.el, s1.el], u);
+  const p = fromPolar(chest, az, el, pchip(xs, FREE_D, u));
+  // over his far side it keeps clear of the wall there (and of what stands out from it)
+  const over = smooth(span(u, 1.1, 1.7)) * (1 - smooth(span(u, 2.3, 2.9)));
+  if (over > 0) p[0] = Math.min(p[0], lerp(p[0], ctx.bounds.max[0] - FREE_TOP.wall, over));
+  return { p, t: [feet[0], feet[1] + AIM_UP, feet[2]], roll: 0, fov: lerp(FREE_FOV, 52, u / 4) };
 }
 
 /**
@@ -1047,12 +1029,11 @@ export function cameraAt(e: number, ctx: DemoContext): DemoCam {
   if (e < BEAT.twin + FLY.end) return flyOut(e, ctx);
   if (e < BEAT.free) return trackCamera(e, ctx);
 
-  // (two keys: at rest on CAM 04's line of sight, at rest on CAM 01's)
-  if (e < BEAT.predict) return freeCamera(pchip([BEAT.free, BEAT.predict], [0, 1], e), ctx);
+  if (e < BEAT.predict) return freeCamera(e, ctx);
 
   // He walks off towards the door; the camera swings out over the window wall (rising first: it crosses the
   // wall above its top) to the view that holds him and the door, and closes in as he nears it.
-  const K = freeCamera(1, ctx);
+  const K = freeCamera(BEAT.predict, ctx);
   const X = exitView(ctx);
   const u = easeInOut(span(e, BEAT.predict, BEAT.predict + EXIT_IN));
   const rise = 1 - Math.pow(1 - u, 2.2);
