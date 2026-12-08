@@ -872,6 +872,8 @@ const FREE_PACE = { at: [0, 1.85, 3.45, 4.4], share: [0, 0.1, 0.92, 1] } as cons
  * progress, counted on past 1 (the build is done at 1; the spray's last dots are still in the air then);
  * `alpha` 0..1: how much of the point cloud it has left behind him is there.
  */
+/** Incident time the cameras' spray is aimed by: where he stands as the build sets off. */
+export const dotScanTime = () => incidentTime(BEAT.free + FREE_LOOK.dots[0]);
 export function dotSprayAt(e: number): { p: number; alpha: number } | null {
   const r = e - BEAT.free;
   const L = FREE_LOOK;
