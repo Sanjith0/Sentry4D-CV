@@ -763,8 +763,12 @@ export function flashAt(e: number): number {
   );
 }
 
-/** 0..1: the picture tears (a glitch) as the timeline comes up. */
-export const glitchAt = (e: number) => (e >= BEAT.stats + 0.02 && e < BEAT.stats + 0.2 ? 1 - span(e, BEAT.stats + 0.02, BEAT.stats + 0.2) : 0);
+/**
+ * 0..1: the picture tears (a glitch). Never, in this cut: the tear that came with the timeline (bands across
+ * the picture, the picture knocked sideways for a few frames) read as a fault in the recording, not as an
+ * effect. The timeline comes up under its flash alone (flashAt).
+ */
+export const glitchAt = (_e: number) => 0;
 /** 0..1: CCTV scan lines over the recording (the wall and CAM 01's picture, on the recording's side of the wipe). */
 export const scanLinesAt = (e: number) => (e >= BEAT.wall && e < WIPE[1] ? 1 : 0);
 
@@ -916,7 +920,8 @@ function freeCamera(w: number, ctx: DemoContext): DemoCam {
  * view to where CAM 01 hangs (through the window wall beside it, which is open while the viewport is outside)
  * and lands on that camera's line of sight behind him, slides along the door end onto CAM 02's, rises over
  * his left side and overtakes him, comes down in front of him onto CAM 03's and settles onto CAM 04's as he
- * reaches the table. No stop on the way: it slows where a camera looks and never stands still.
+ * reaches the table. No stop on the way: it slows where a camera looks and never stands still. The way down to
+ * CAM 01's line is taken at an even pace (an earlier cut covered most of it in half a second, a lurch).
  */
 const SPIN_E = [
   BEAT.track - 0.55,
@@ -933,7 +938,7 @@ const SPIN_E = [
   BEAT.track + 5.0,
   BEAT.free,
 ] as const;
-const SPIN_U = [0, 0.12, 0.82, 1.62, 2.44, 2.94, 3.07, 3.93, 4.07, 5, 6, 6.93, 7] as const;
+const SPIN_U = [0, 0.12, 0.65, 1.3, 2.3, 2.94, 3.07, 3.93, 4.07, 5, 6, 6.93, 7] as const;
 /** Metres from him on the lines of sight of CAM 01 .. CAM 04 (never nearer a lens than SPIN_CLEAR, nor the door-end wall than SPIN_DOOR). */
 const SPIN_D = { cam1: 3.0, cam2: 3.8, cam3: 4.4, cam4: 4.3 } as const;
 const SPIN_CLEAR = 0.3;
