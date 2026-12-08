@@ -211,10 +211,12 @@ const DOT_BODY_RADIUS = 0.3;
 /** ...and he is taken to be this tall (m): he is bent over the chair while he is scanned. */
 const DOT_BODY_HEIGHT = 1.6;
 /**
- * Of the build's progress: the spray's dots set off over `sweep`; a flight takes `flight`. (A body dot sets
- * off a flight before the build's front reaches its height.)
+ * A body dot's flight takes `flight` of the build's progress (it sets off a flight before the build's front
+ * reaches its height). The spray at the floor has a clock of its own (demo2Script's SPRAY_PACE seconds a unit):
+ * its dots set off over `sweep` of it and a flight takes `sprayFlight`, slow enough for the four streams to be
+ * seen leaving the cameras and crossing the room.
  */
-const DOT_TIMING = { sweep: 0.5, flight: 0.24 } as const;
+const DOT_TIMING = { flight: 0.24, sweep: 1.4, sprayFlight: 0.67 } as const;
 const dotVertex = /* glsl */ `
   attribute vec3 aSrc;
   attribute float aSeed;
@@ -230,7 +232,7 @@ const dotVertex = /* glsl */ `
     // a body dot lands as the build's rising front reaches the height it is bound for (DOT_RISE)
     float lands = ${DOT_RISE.from.toFixed(2)} + ${DOT_RISE.climb.toFixed(2)} * clamp((position.y - uFloor) / ${DOT_TALL.toFixed(2)}, 0.0, 1.0) + ${DOT_RISE.scatter.toFixed(2)} * aSeed;
     float sets = mix(lands - ${DOT_TIMING.flight.toFixed(2)}, aSeed * ${DOT_TIMING.sweep.toFixed(2)}, spray);
-    float u = clamp((uP - sets) / ${DOT_TIMING.flight.toFixed(2)}, 0.0, 1.0);
+    float u = clamp((uP - sets) / mix(${DOT_TIMING.flight.toFixed(2)}, ${DOT_TIMING.sprayFlight.toFixed(2)}, spray), 0.0, 1.0);
     // (slow off the lens, fast into him)
     vec3 p = mix(aSrc, position, u * u * (2.0 - u));
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
