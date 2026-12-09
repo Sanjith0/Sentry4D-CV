@@ -1,3 +1,4 @@
+import { phoneDemo } from "../../lib/device";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { addAfterEffect } from "@react-three/fiber";
 import { Box, Check, X } from "lucide-react";
@@ -539,11 +540,11 @@ export function Demo2Overlay() {
         type="button"
         onClick={stop}
         title="Exit the demo (Esc)"
-        className={`absolute top-[2vh] left-1/2 flex -translate-x-1/2 items-center gap-2 rounded border border-ink-500 bg-ink-950/90 px-3 py-1.5 font-mono text-[11px] tracking-[0.14em] text-slate-300 transition-opacity duration-200 hover:border-slate-400 hover:text-white ${
+        className={`absolute top-[2vh] left-1/2 flex -translate-x-1/2 items-center gap-2 rounded border border-ink-500 bg-ink-950/90 px-3 py-1.5 whitespace-nowrap font-mono text-[11px] tracking-[0.14em] text-slate-300 transition-opacity duration-200 hover:border-slate-400 hover:text-white ${
           hint ? "opacity-100" : "pointer-events-none opacity-0"
         }`}
       >
-        <X className="h-3.5 w-3.5" /> EXIT DEMO <span className="text-slate-500">ESC</span>
+        <X className="h-3.5 w-3.5" /> EXIT DEMO {!phoneDemo() && <span className="text-slate-500">ESC</span>}
       </button>
     </div>
   );

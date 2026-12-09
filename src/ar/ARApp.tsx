@@ -3,7 +3,7 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import { XR, XRDomOverlay, XROrigin, createXRStore, useXR, useXRHitTest } from "@react-three/xr";
 import * as THREE from "three";
-import { Box, Compass, Eye, Footprints, Pause, Play, RotateCcw, Smartphone } from "lucide-react";
+import { Box, Clapperboard, Compass, Eye, Footprints, Ghost, Grid3x3, Pause, Play, RotateCcw, Smartphone, Square } from "lucide-react";
 import { useReplayStore } from "../store/useReplayStore";
 import { useViewStore } from "../store/useViewStore";
 import { SceneActorsBridge, SceneLighting } from "../scene/Scene3D";
@@ -14,6 +14,7 @@ import { AvatarLayer } from "../features/reconstruction/AvatarLayer";
 import { formatClock } from "../lib/format";
 import { isBuildFinished } from "../scene/buildIntro";
 import { CameraFeed, MagicWindowCamera, MoveControls, enableMotion, viewer } from "./MagicWindow";
+import { phoneDemoUrl } from "../lib/device";
 
 /**
  * Phone-only AR viewer: the reconstructed room + the real person replay, viewed through the phone.
@@ -165,7 +166,11 @@ function Hud({ arSupported, inAR, placed, scaleMode, setScaleMode, onReplace, ma
 } & MagicProps) {
   const t = useReplayStore((s) => s.currentTime);
   const playing = useReplayStore((s) => s.isPlaying);
+  const xray = useReplayStore((s) => s.xrayEnabled);
+  const wireframe = useViewStore((s) => s.wireframe);
+  const ceiling = useViewStore((s) => s.showCeiling);
   const { t0, t1 } = useLoopWindow();
+  const tool = "pointer-events-auto inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border px-2.5 font-mono text-[11px] tracking-wide backdrop-blur";
   const btn = "pointer-events-auto inline-flex h-11 items-center justify-center gap-1.5 rounded-xl border px-3 font-mono text-[12px] tracking-wide backdrop-blur";
   const off = "border-white/15 bg-black/55 text-slate-200";
   const on = "border-cyan-400/70 bg-cyan-400/20 text-cyan-100";
@@ -179,6 +184,25 @@ function Hud({ arSupported, inAR, placed, scaleMode, setScaleMode, onReplace, ma
           <div className="font-mono text-[10px] text-slate-400">PERSON 01 · real footage replay</div>
           {magic && (
             <div className="mt-1 max-w-[15rem] font-mono text-[9.5px] leading-snug text-slate-300">Turn your phone to look · stick to move · ▲▼ to fly</div>
+          )}
+        </div>
+        {/* The dashboard's own view switches (the same state its buttons set), and the walkthrough */}
+        <div className="ml-auto flex max-w-[11.5rem] flex-wrap justify-end gap-1.5">
+          <button type="button" aria-pressed={wireframe} className={`${tool} ${wireframe ? on : off}`} onClick={() => useViewStore.getState().toggleWireframe()}>
+            <Grid3x3 className="h-4 w-4" /> WIRE
+          </button>
+          <button type="button" aria-pressed={xray} className={`${tool} ${xray ? on : off}`} onClick={() => useReplayStore.getState().toggleXray()}>
+            <Ghost className="h-4 w-4" /> X-RAY
+          </button>
+          {!magic && (
+            <button type="button" aria-pressed={ceiling} className={`${tool} ${ceiling ? on : off}`} onClick={() => useViewStore.getState().toggleCeiling()}>
+              <Square className="h-4 w-4" /> CEILING
+            </button>
+          )}
+          {!inAR && !magic && (
+            <a href={phoneDemoUrl()} className={`${tool} border-amber-300/70 bg-amber-300/15 text-amber-100`}>
+              <Clapperboard className="h-4 w-4" /> DEMO
+            </a>
           )}
         </div>
       </div>

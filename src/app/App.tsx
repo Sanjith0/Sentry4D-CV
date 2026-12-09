@@ -1,3 +1,4 @@
+import { phoneDemo, phoneViewerUrl } from "../lib/device";
 import { useEffect } from "react";
 import { securityCameras } from "../config/cameras";
 import { useMasterClock } from "../hooks/useMasterClock";
@@ -137,10 +138,18 @@ export default function App() {
   const annotating = useViewStore((s) => s.annotating);
   const demo = useDemoStore((s) => s.phase !== "idle");
   const demoVariant = useDemoStore((s) => s.variant);
-  // ?demo starts the walkthrough by itself (for screen recordings and shared links); ?demo=2 starts DEMO 2
+  // ?demo starts the walkthrough by itself (for screen recordings and shared links); ?demo=2 starts DEMO 2.
+  // From the phone site there is one demo, the second cut, and when it is over (it has ended, or EXIT DEMO was
+  // tapped) the visitor is back in the phone viewer.
   useEffect(() => {
     const wanted = new URLSearchParams(window.location.search).get("demo");
-    if (wanted !== null) useDemoStore.getState().start({ variant: wanted === "2" ? 2 : 1 });
+    if (wanted === null) return;
+    const phone = phoneDemo();
+    useDemoStore.getState().start({ variant: phone || wanted === "2" ? 2 : 1 });
+    if (!phone) return;
+    return useDemoStore.subscribe((s, was) => {
+      if (s.phase === "idle" && was.phase !== "idle") window.location.replace(phoneViewerUrl());
+    });
   }, []);
   return (
     <div className="flex h-full flex-col">
