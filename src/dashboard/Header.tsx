@@ -62,7 +62,7 @@ export function Header() {
         </div>
         <div className="leading-tight">
           <div className="font-mono text-sm font-semibold tracking-[0.2em] text-slate-100">
-            SENTRY<span className="text-cyan-300">3D</span>
+            SENTRY<span className="text-cyan-300">4D</span>
           </div>
           <div className="label !text-[9px]">Spatial investigation</div>
         </div>

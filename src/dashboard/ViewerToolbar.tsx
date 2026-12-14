@@ -1,13 +1,10 @@
-import { useState } from "react";
-import { Box, Cctv, Grid3x3, ClipboardCopy, Crosshair, Footprints, Eye, EyeOff, Gamepad2, Map, Orbit, PanelsLeftRight, RotateCcw, Sparkles, Square, Video } from "lucide-react";
-import * as THREE from "three";
+import { Box, Cctv, Grid3x3, Crosshair, Footprints, Eye, EyeOff, Gamepad2, Map, Orbit, PanelsLeftRight, RotateCcw, ScanLine, Sparkles, Square, Video } from "lucide-react";
 import { useCamera, useCameras, useReplayStore } from "../store/useReplayStore";
 import { CalibrationPanel, SensorFrame } from "./CalibrationPanel";
 import { TrackingDiagnostics } from "../features/sentry/TrackingDiagnostics";
 import { useViewStore, type RenderQuality } from "../store/useViewStore";
 import type { CameraMode } from "../types/security";
 import { formatWallClock } from "../lib/format";
-import { viewport } from "../scene/viewportCamera";
 import { Kbd, ToolButton } from "./ui";
 
 
@@ -17,37 +14,6 @@ const MODES: { mode: CameraMode; label: string; icon: typeof Orbit; key: string 
   { mode: "topdown", label: "TOP", icon: Map, key: "T" },
   { mode: "cctv", label: "CCTV", icon: Cctv, key: "1-4" },
 ];
-
-function CopyPoseButton() {
-  const [copied, setCopied] = useState(false);
-  return (
-    <ToolButton
-      title="Copy the current viewpoint as a camera pose (camera-poses.json format)"
-      onClick={() => {
-        const cam = viewport.camera;
-        if (!cam) return;
-        const e = new THREE.Euler().setFromQuaternion(cam.quaternion, "YXZ");
-        const r = (v: number) => Math.round(v * 100) / 100;
-        const d = (v: number) => r((v * 180) / Math.PI);
-        // Same shape as an entry in src/config/camera-poses.json.
-        const json = JSON.stringify({
-          position: cam.position.toArray().map(r),
-          yaw: d(e.y),
-          pitch: d(e.x),
-          roll: d(e.z),
-          fov: r(cam.fov),
-        });
-        console.info("[Sentry3D] camera pose:", json);
-        navigator.clipboard?.writeText(json).catch(() => {});
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1400);
-      }}
-    >
-      <ClipboardCopy className="h-3.5 w-3.5" />
-      {copied ? "COPIED" : "POSE"}
-    </ToolButton>
-  );
-}
 
 export function ViewerToolbar() {
   const mode = useReplayStore((s) => s.cameraMode);
@@ -61,6 +27,8 @@ export function ViewerToolbar() {
   const toggleCleanWindows = useViewStore((s) => s.toggleCleanWindows);
   const wireframe = useViewStore((s) => s.wireframe);
   const toggleWireframe = useViewStore((s) => s.toggleWireframe);
+  const pointCloud = useViewStore((s) => s.pointCloud);
+  const togglePointCloud = useViewStore((s) => s.togglePointCloud);
 
   return (
     <div className="glass pointer-events-auto absolute top-3 right-3 left-3 flex w-fit max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-1.5 rounded-lg p-1.5 fade-in">
@@ -91,7 +59,14 @@ export function ViewerToolbar() {
         {showCeiling ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
         CEILING
       </ToolButton>
-      <CopyPoseButton />
+      <ToolButton
+        active={pointCloud}
+        onClick={togglePointCloud}
+        title="Point cloud: the four cameras scan the subject and the floor round him. Dots fly out of the cameras and gather into his body; the room is shown as a wireframe"
+      >
+        <ScanLine className="h-3.5 w-3.5" />
+        POINT CLOUD
+      </ToolButton>
       <div className="mx-1 h-5 w-px bg-ink-500" />
       <QualityToggle />
     </div>

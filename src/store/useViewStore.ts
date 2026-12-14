@@ -65,6 +65,13 @@ interface ViewState {
   toggleMarkers: () => void;
   toggleCleanWindows: () => void;
   toggleWireframe: () => void;
+  /**
+   * POINT CLOUD view: the four cameras scan the subject and the floor round him (PointCloudScan). It is shown in
+   * the room's wireframe: switching it on switches that on, and off puts the wireframe back as it was.
+   */
+  pointCloud: boolean;
+  wireBeforePointCloud: boolean;
+  togglePointCloud: () => void;
   toggleFeedsCollapsed: () => void;
   setFocusedFeed: (id: CameraId | null) => void;
   setHoveredCamera: (id: CameraId | null) => void;
@@ -121,6 +128,9 @@ export const useViewStore = create<ViewState>()((set) => ({
   toggleMarkers: () => set((s) => ({ showMarkers: !s.showMarkers })),
   toggleCleanWindows: () => set((s) => ({ cleanWindows: !s.cleanWindows })),
   toggleWireframe: () => set((s) => ({ wireframe: !s.wireframe })),
+  pointCloud: false,
+  wireBeforePointCloud: false,
+  togglePointCloud: () => set((s) => (s.pointCloud ? { pointCloud: false, wireframe: s.wireBeforePointCloud } : { pointCloud: true, wireBeforePointCloud: s.wireframe, wireframe: true })),
   toggleFeedsCollapsed: () => set((s) => ({ feedsCollapsed: !s.feedsCollapsed })),
   setFocusedFeed: (focusedFeedId) => set({ focusedFeedId }),
   setHoveredCamera: (hoveredCameraId) => set({ hoveredCameraId }),

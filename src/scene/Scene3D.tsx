@@ -21,6 +21,8 @@ import { AvatarLayer } from "../features/reconstruction/AvatarLayer";
 import { DemoDirector } from "../features/demo/DemoDirector";
 import { DemoPath } from "../features/demo/DemoPath";
 import { Demo2Scene } from "../features/demo/Demo2Scene";
+import { PointCloudScan } from "../features/reconstruction/PointCloudScan";
+import { PointCloudSpray } from "../features/reconstruction/PointCloudSpray";
 import { DemoLabels } from "../features/demo/DemoLabels";
 
 export function SceneLighting() {
@@ -98,6 +100,8 @@ export function Scene3D() {
       <DemoDirector />
       <DemoPath />
       <Demo2Scene />
+      <PointCloudScan />
+      <PointCloudSpray />
       <DemoLabels />
       <PostFX />
     </Canvas>

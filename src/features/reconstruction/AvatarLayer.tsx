@@ -50,6 +50,7 @@ import { getTexture, prefetchAround, useAppearanceStore } from "./useAppearanceS
 import { bakeSources } from "./avatarBake";
 import { avatarModelUrl, floorAt, motionAt, useAvatarStore } from "./useAvatarStore";
 import { demoLook } from "../demo/demoLook";
+import { scanLook } from "./scanLook";
 
 /** Draw order inside the opaque pass: room (0) -> X-ray silhouette (1) -> body (2). */
 const XRAY_ORDER = 1;
@@ -946,14 +947,17 @@ function SubjectAvatar({ subjectId }: { subjectId: string }) {
     for (const m of Object.values(models)) if (m !== "failed") m.root.visible = m === model;
     model.setLook(projector ? "hybrid" : "model");
     model.setTime(frame / fps);
-    const holo = demoLook.active ? demoLook.hologram : 0;
-    model.setHologram(holo, holo > 0 && demoLook.hideBody);
-    holoUniforms.uAvHolo.value = holo > 0 ? demoLook.holoStyle : 0;
-    holoUniforms.uAvHoloTime.value = demoLook.applied;
-    holoUniforms.uAvHoloBand.value = demoLook.holoBand;
-    holoUniforms.uAvHoloWhite.value = holo > 0 ? demoLook.holoWhite : 0;
+    // The X-ray shell and the dot-matrix build: the walkthrough's while one runs, else the viewer's POINT CLOUD
+    // scan (which is for the footage-on-model look: its dots are that look's own).
+    const fx = demoLook.active ? demoLook : projector ? scanLook : null;
+    const holo = fx ? fx.hologram : 0;
+    model.setHologram(holo, holo > 0 && !!fx?.hideBody);
+    holoUniforms.uAvHolo.value = holo > 0 && fx ? fx.holoStyle : 0;
+    holoUniforms.uAvHoloTime.value = demoLook.active ? demoLook.applied : (performance.now() / 1000) % 600;
+    holoUniforms.uAvHoloBand.value = fx ? fx.holoBand : -10;
+    holoUniforms.uAvHoloWhite.value = holo > 0 && fx ? fx.holoWhite : 0;
     model.xray.visible = xray || holo > 0;
-    const dots = demoLook.active && projector ? demoLook.dots : -1;
+    const dots = fx && projector ? fx.dots : -1;
     dotUniforms.uAvDots.value.set(dots, Math.max(DOT_PITCH * (size.height / 720), 3) * gl.getPixelRatio(), at.y);
     model.setDots(dots >= 0 && dots < 1);
     // Wireframe view (once the room is shown as one: after the page-load reveal): the handled objects are drawn
